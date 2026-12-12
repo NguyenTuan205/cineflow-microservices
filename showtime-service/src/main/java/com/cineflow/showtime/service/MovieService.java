@@ -1,11 +1,15 @@
 package com.cineflow.showtime.service;
 
+import com.cineflow.showtime.config.RedisCacheConfig;
 import com.cineflow.showtime.dto.MovieRequest;
 import com.cineflow.showtime.dto.MovieResponse;
 import com.cineflow.showtime.entity.Movie;
 import com.cineflow.showtime.exception.ResourceNotFoundException;
 import com.cineflow.showtime.repository.MovieRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +22,7 @@ public class MovieService {
     private final MovieRepository movieRepository;
 
     @Transactional
+    @CacheEvict(cacheNames = RedisCacheConfig.CACHE_MOVIES, allEntries = true)
     public MovieResponse create(MovieRequest request) {
         Movie movie = Movie.builder()
                 .title(request.title().trim())
@@ -29,6 +34,7 @@ public class MovieService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = RedisCacheConfig.CACHE_MOVIES, key = "'all'")
     public List<MovieResponse> getAll() {
         return movieRepository.findAll().stream()
                 .map(MovieResponse::from)
@@ -36,11 +42,18 @@ public class MovieService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = RedisCacheConfig.CACHE_MOVIE, key = "#id")
     public MovieResponse getById(Long id) {
         return MovieResponse.from(findMovieOrThrow(id));
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_MOVIES, allEntries = true),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_MOVIE, key = "#id"),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIMES, allEntries = true),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIME, allEntries = true)
+    })
     public MovieResponse update(Long id, MovieRequest request) {
         Movie movie = findMovieOrThrow(id);
         movie.setTitle(request.title().trim());
@@ -51,6 +64,12 @@ public class MovieService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_MOVIES, allEntries = true),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_MOVIE, key = "#id"),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIMES, allEntries = true),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIME, allEntries = true)
+    })
     public void delete(Long id) {
         Movie movie = findMovieOrThrow(id);
         movieRepository.delete(movie);

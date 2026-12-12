@@ -1,5 +1,6 @@
 package com.cineflow.showtime.service;
 
+import com.cineflow.showtime.config.RedisCacheConfig;
 import com.cineflow.showtime.dto.ShowtimeRequest;
 import com.cineflow.showtime.dto.ShowtimeResponse;
 import com.cineflow.showtime.entity.Movie;
@@ -15,6 +16,9 @@ import com.cineflow.showtime.repository.SeatRepository;
 import com.cineflow.showtime.repository.ShowtimeRepository;
 import com.cineflow.showtime.repository.ShowtimeSeatRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +35,7 @@ public class ShowtimeService {
     private final ShowtimeSeatRepository showtimeSeatRepository;
 
     @Transactional
+    @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIMES, allEntries = true)
     public ShowtimeResponse create(ShowtimeRequest request) {
         Movie movie = movieRepository.findById(request.movieId())
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + request.movieId()));
@@ -60,6 +65,7 @@ public class ShowtimeService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = RedisCacheConfig.CACHE_SHOWTIMES, key = "#movieId != null ? 'movie:' + #movieId : 'all'")
     public List<ShowtimeResponse> getShowtimes(Long movieId) {
         List<Showtime> showtimes = (movieId != null)
                 ? showtimeRepository.findByMovieIdOrderByStartTimeAsc(movieId)
@@ -70,11 +76,16 @@ public class ShowtimeService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = RedisCacheConfig.CACHE_SHOWTIME, key = "#id")
     public ShowtimeResponse getById(Long id) {
         return ShowtimeResponse.from(findShowtimeOrThrow(id));
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIMES, allEntries = true),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIME, key = "#id")
+    })
     public ShowtimeResponse update(Long id, ShowtimeRequest request) {
         Showtime showtime = findShowtimeOrThrow(id);
         Movie movie = movieRepository.findById(request.movieId())
@@ -88,6 +99,10 @@ public class ShowtimeService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIMES, allEntries = true),
+            @CacheEvict(cacheNames = RedisCacheConfig.CACHE_SHOWTIME, key = "#id")
+    })
     public void delete(Long id) {
         Showtime showtime = findShowtimeOrThrow(id);
         showtimeRepository.delete(showtime);
