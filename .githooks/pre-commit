@@ -1,0 +1,19 @@
+#!/bin/sh
+# Block committing .env files (allow .env.example, .env.sample, .env.template)
+
+FORBIDDEN=$(git diff --cached --name-only --diff-filter=ACM \
+  | grep -E '(^|/)(\.env(\..+)?|[^/]+\.env)$' \
+  | grep -vE '(^|/)\.env\.(example|sample|template)$')
+
+if [ -n "$FORBIDDEN" ]; then
+  echo "============================================================"
+  echo "[BLOCKED] Detected forbidden .env file(s) staged for commit:"
+  echo "$FORBIDDEN"
+  echo ""
+  echo "To unstage, run:"
+  echo "  git reset HEAD <file>"
+  echo "============================================================"
+  exit 1
+fi
+
+exit 0

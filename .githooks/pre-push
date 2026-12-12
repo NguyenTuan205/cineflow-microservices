@@ -1,0 +1,35 @@
+#!/bin/sh
+# Block pushing commits containing .env files (allow .env.example, .env.sample, .env.template)
+
+ZERO="0000000000000000000000000000000000000000"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # Skip branch deletion
+  if [ "$local_sha" = "$ZERO" ]; then
+    continue
+  fi
+
+  if [ "$remote_sha" = "$ZERO" ]; then
+    RANGE="$local_sha"
+  else
+    RANGE="$remote_sha..$local_sha"
+  fi
+
+  for commit in $(git rev-list "$RANGE"); do
+    FORBIDDEN=$(git diff-tree --no-commit-id --name-only -r --diff-filter=ACM --root "$commit" \
+      | grep -E '(^|/)(\.env(\..+)?|[^/]+\.env)$' \
+      | grep -vE '(^|/)\.env\.(example|sample|template)$')
+
+    if [ -n "$FORBIDDEN" ]; then
+      echo "============================================================"
+      echo "[BLOCKED] Push rejected! Commit $commit contains forbidden .env file(s):"
+      echo "$FORBIDDEN"
+      echo ""
+      echo "Please remove the .env file(s) from your commit history before pushing."
+      echo "============================================================"
+      exit 1
+    fi
+  done
+done
+
+exit 0

@@ -1,0 +1,14 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/auth_db
+    username: ${DB_USER:cineflow}
+    password: ${DB_PASSWORD:cineflow123}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
