@@ -1,0 +1,63 @@
+package com.cineflow.showtime.service;
+
+import com.cineflow.showtime.dto.MovieRequest;
+import com.cineflow.showtime.dto.MovieResponse;
+import com.cineflow.showtime.entity.Movie;
+import com.cineflow.showtime.exception.ResourceNotFoundException;
+import com.cineflow.showtime.repository.MovieRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class MovieService {
+
+    private final MovieRepository movieRepository;
+
+    @Transactional
+    public MovieResponse create(MovieRequest request) {
+        Movie movie = Movie.builder()
+                .title(request.title().trim())
+                .durationMinutes(request.durationMinutes())
+                .genre(request.genre().trim())
+                .releaseDate(request.releaseDate())
+                .build();
+        return MovieResponse.from(movieRepository.save(movie));
+    }
+
+    @Transactional(readOnly = true)
+    public List<MovieResponse> getAll() {
+        return movieRepository.findAll().stream()
+                .map(MovieResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MovieResponse getById(Long id) {
+        return MovieResponse.from(findMovieOrThrow(id));
+    }
+
+    @Transactional
+    public MovieResponse update(Long id, MovieRequest request) {
+        Movie movie = findMovieOrThrow(id);
+        movie.setTitle(request.title().trim());
+        movie.setDurationMinutes(request.durationMinutes());
+        movie.setGenre(request.genre().trim());
+        movie.setReleaseDate(request.releaseDate());
+        return MovieResponse.from(movieRepository.save(movie));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Movie movie = findMovieOrThrow(id);
+        movieRepository.delete(movie);
+    }
+
+    private Movie findMovieOrThrow(Long id) {
+        return movieRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + id));
+    }
+}
