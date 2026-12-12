@@ -12,6 +12,8 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
   data:
     redis:
       host: ${REDIS_HOST:localhost}

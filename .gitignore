@@ -49,6 +49,9 @@ frontend/.env.local
 # AI Agent local rules
 .agent/
 
+# ChatPlan rules
+/plan
+
 # OS
 .DS_Store
 Thumbs.db
