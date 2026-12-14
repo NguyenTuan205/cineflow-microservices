@@ -4,17 +4,43 @@ server:
 spring:
   application:
     name: booking-service
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/booking_db
-    username: ${DB_USER:cineflow}
-    password: ${DB_PASSWORD:cineflow123}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/booking_db
+    username: ${DB_USER:${POSTGRES_USER:cineflow}}
+    password: ${DB_PASSWORD:${POSTGRES_PASSWORD:cineflow123}}
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+  jackson:
+    time-zone: Asia/Ho_Chi_Minh
+    serialization:
+      write-dates-as-timestamps: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  cloud:
+    openfeign:
+      client:
+        config:
+          showtime-service:
+            connect-timeout: 1000
+            read-timeout: 2000
+
+clients:
+  showtime:
+    url: ${SHOWTIME_SERVICE_URL:http://localhost:8082}
+
+booking:
+  seat-hold-duration: 10m
+  circuit-breaker:
+    sliding-window-size: 10
+    failure-rate-threshold: 50
+    wait-duration-in-open-state: 15s
