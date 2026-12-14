@@ -7,10 +7,15 @@ import com.cineflow.booking.dto.CreateBookingRequest;
 import com.cineflow.booking.dto.HoldSeatsRequest;
 import com.cineflow.booking.dto.HoldSeatsResponse;
 import com.cineflow.booking.entity.Booking;
+import com.cineflow.booking.entity.BookingStatus;
+import com.cineflow.booking.exception.BookingAccessDeniedException;
 import com.cineflow.booking.exception.InvalidBookingRequestException;
+import com.cineflow.booking.exception.ResourceNotFoundException;
+import com.cineflow.booking.repository.BookingRepository;
 import com.cineflow.booking.service.client.ShowtimeHoldClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -26,6 +31,29 @@ public class BookingService {
     private final SeatLockManager seatLockManager;
     private final ShowtimeHoldClient showtimeHoldClient;
     private final BookingPersistenceService bookingPersistenceService;
+    private final BookingRepository bookingRepository;
+
+    @Transactional(readOnly = true)
+    public BookingResponse getBookingById(Long userId, UUID bookingId) {
+        validateUserId(userId);
+        Booking booking = bookingRepository.findWithItemsById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+        if (!booking.getUserId().equals(userId)) {
+            throw new BookingAccessDeniedException("You do not have permission to access booking: " + bookingId);
+        }
+        return BookingResponse.from(booking);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingResponse> getUserBookings(Long userId, BookingStatus status) {
+        validateUserId(userId);
+        List<Booking> bookings = status == null
+                ? bookingRepository.findByUserIdOrderByCreatedAtDesc(userId)
+                : bookingRepository.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status);
+        return bookings.stream()
+                .map(BookingResponse::from)
+                .toList();
+    }
 
     public BookingResponse createBooking(Long userId, CreateBookingRequest request) {
         validateUserId(userId);
