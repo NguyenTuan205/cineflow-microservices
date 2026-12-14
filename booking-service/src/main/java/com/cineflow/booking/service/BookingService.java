@@ -23,6 +23,7 @@ import java.util.UUID;
 public class BookingService {
 
     private final BookingProperties bookingProperties;
+    private final SeatLockManager seatLockManager;
     private final ShowtimeHoldClient showtimeHoldClient;
     private final BookingPersistenceService bookingPersistenceService;
 
@@ -30,6 +31,14 @@ public class BookingService {
         validateUserId(userId);
         List<Long> sortedSeatIds = validateAndSortSeatIds(request.seatIds());
 
+        return seatLockManager.executeWithSeatLocks(
+                request.showtimeId(),
+                sortedSeatIds,
+                () -> holdAndPersistBooking(userId, request.showtimeId(), sortedSeatIds)
+        );
+    }
+
+    private BookingResponse holdAndPersistBooking(Long userId, Long showtimeId, List<Long> sortedSeatIds) {
         UUID bookingId = UUID.randomUUID();
         Instant expiresAt = Instant.now().plus(bookingProperties.seatHoldDuration());
 
@@ -39,7 +48,7 @@ public class BookingService {
                 sortedSeatIds,
                 TimeZoneConfig.toVietnamTime(expiresAt)
         );
-        HoldSeatsResponse holdResponse = showtimeHoldClient.holdSeats(request.showtimeId(), holdRequest);
+        HoldSeatsResponse holdResponse = showtimeHoldClient.holdSeats(showtimeId, holdRequest);
 
         Instant persistedExpiresAt = holdResponse.lockExpiresAt() != null
                 ? holdResponse.lockExpiresAt().toInstant()
@@ -48,7 +57,7 @@ public class BookingService {
         Booking saved = bookingPersistenceService.savePendingBooking(
                 bookingId,
                 userId,
-                request.showtimeId(),
+                showtimeId,
                 persistedExpiresAt,
                 holdResponse
         );

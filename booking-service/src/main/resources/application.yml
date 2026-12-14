@@ -40,6 +40,9 @@ clients:
 
 booking:
   seat-hold-duration: 10m
+  lock:
+    wait-time: 0s
+    lease-time: 5s
   circuit-breaker:
     sliding-window-size: 10
     failure-rate-threshold: 50
