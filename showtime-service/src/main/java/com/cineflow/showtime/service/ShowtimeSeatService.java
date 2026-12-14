@@ -33,8 +33,9 @@ public class ShowtimeSeatService {
         if (!showtimeRepository.existsById(showtimeId)) {
             throw new ResourceNotFoundException("Showtime not found with id: " + showtimeId);
         }
+        Instant now = Instant.now();
         return showtimeSeatRepository.findByShowtimeIdOrderBySeatIdAsc(showtimeId).stream()
-                .map(ShowtimeSeatResponse::from)
+                .map(seat -> ShowtimeSeatResponse.from(seat, now))
                 .toList();
     }
 
@@ -58,8 +59,9 @@ public class ShowtimeSeatService {
             throw new ResourceNotFoundException("One or more requested seats do not exist for showtime " + showtimeId);
         }
 
+        Instant now = Instant.now();
         List<String> unavailableSeats = targetSeats.stream()
-                .filter(seat -> seat.getStatus() != SeatStatus.AVAILABLE)
+                .filter(seat -> !seat.isAvailableForHold(now))
                 .map(ShowtimeSeat::getSeatCode)
                 .toList();
 

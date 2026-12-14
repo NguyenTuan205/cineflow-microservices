@@ -23,9 +23,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 class ShowtimeServiceIntegrationTest extends AbstractIntegrationTest {
 
@@ -164,6 +167,68 @@ class ShowtimeServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(dbSeat.getStatus()).isEqualTo(SeatStatus.LOCKED);
         assertThat(dbSeat.getLockedByBookingId()).isEqualTo(winningBookingId.get());
         assertThat(dbSeat.getVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldProjectExpiredHoldAsAvailableAndAllowTakeoverWithVersionIncrement() {
+        ShowtimeResponse showtime = createSampleShowtime("Dune", 155, "Room 04", new BigDecimal("110000.00"));
+        List<ShowtimeSeatResponse> seats = fetchSeats(showtime.id());
+        Long seatA1 = seats.get(0).seatId();
+        Long seatA2 = seats.get(1).seatId();
+
+        UUID originalBookingId = UUID.randomUUID();
+        OffsetDateTime initialExpiry = OffsetDateTime.now(ZoneOffset.ofHours(7)).plusMinutes(10);
+
+        ResponseEntity<HoldSeatsResponse> initialHold = restTemplate.postForEntity(
+                "/internal/showtimes/{id}/seats/hold",
+                new HoldSeatsRequest(originalBookingId, 100L, List.of(seatA1), initialExpiry),
+                HoldSeatsResponse.class,
+                showtime.id()
+        );
+        assertThat(initialHold.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        // Simulate hold expiry on A1 and mark A2 as BOOKED
+        ShowtimeSeat dbSeatA1 = showtimeSeatRepository.findByShowtimeIdAndSeatIdIn(showtime.id(), List.of(seatA1)).getFirst();
+        dbSeatA1.setLockExpiresAt(Instant.now().minusSeconds(30));
+        ShowtimeSeat expiredSeatA1 = showtimeSeatRepository.saveAndFlush(dbSeatA1);
+        int versionBeforeTakeover = expiredSeatA1.getVersion();
+
+        ShowtimeSeat dbSeatA2 = showtimeSeatRepository.findByShowtimeIdAndSeatIdIn(showtime.id(), List.of(seatA2)).getFirst();
+        dbSeatA2.setStatus(SeatStatus.BOOKED);
+        showtimeSeatRepository.saveAndFlush(dbSeatA2);
+
+        // GET /seats should project expired A1 as AVAILABLE with null lockExpiresAt, and keep A2 BOOKED
+        List<ShowtimeSeatResponse> projectedSeats = fetchSeats(showtime.id());
+        assertThat(projectedSeats.get(0).status()).isEqualTo(SeatStatus.AVAILABLE);
+        assertThat(projectedSeats.get(0).lockExpiresAt()).isNull();
+        assertThat(projectedSeats.get(1).status()).isEqualTo(SeatStatus.BOOKED);
+
+        // New booking can reclaim expired A1
+        UUID takeoverBookingId = UUID.randomUUID();
+        OffsetDateTime newExpiry = OffsetDateTime.now(ZoneOffset.ofHours(7)).plusMinutes(10);
+        ResponseEntity<HoldSeatsResponse> takeoverHold = restTemplate.postForEntity(
+                "/internal/showtimes/{id}/seats/hold",
+                new HoldSeatsRequest(takeoverBookingId, 200L, List.of(seatA1), newExpiry),
+                HoldSeatsResponse.class,
+                showtime.id()
+        );
+        assertThat(takeoverHold.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ShowtimeSeat reclaimedSeatA1 = showtimeSeatRepository.findByShowtimeIdAndSeatIdIn(showtime.id(), List.of(seatA1)).getFirst();
+        assertThat(reclaimedSeatA1.getStatus()).isEqualTo(SeatStatus.LOCKED);
+        assertThat(reclaimedSeatA1.getLockedByBookingId()).isEqualTo(takeoverBookingId);
+        assertThat(reclaimedSeatA1.getLockedByUserId()).isEqualTo(200L);
+        assertThat(reclaimedSeatA1.getLockExpiresAt()).isCloseTo(newExpiry.toInstant(), within(1, ChronoUnit.MILLIS));
+        assertThat(reclaimedSeatA1.getVersion()).isEqualTo(versionBeforeTakeover + 1);
+
+        // Holding BOOKED seat A2 must still fail with 409 Conflict
+        ResponseEntity<String> bookedConflict = restTemplate.postForEntity(
+                "/internal/showtimes/{id}/seats/hold",
+                new HoldSeatsRequest(UUID.randomUUID(), 300L, List.of(seatA2), newExpiry),
+                String.class,
+                showtime.id()
+        );
+        assertThat(bookedConflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
     private ShowtimeResponse createSampleShowtime(String title, int duration, String roomName, BigDecimal basePrice) {

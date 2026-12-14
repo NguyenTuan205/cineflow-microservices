@@ -66,4 +66,12 @@ public class ShowtimeSeat {
     @Version
     @Column(nullable = false)
     private Integer version;
+
+    public boolean isHoldExpired(Instant now) {
+        return status == SeatStatus.LOCKED && lockExpiresAt != null && lockExpiresAt.isBefore(now);
+    }
+
+    public boolean isAvailableForHold(Instant now) {
+        return status == SeatStatus.AVAILABLE || isHoldExpired(now);
+    }
 }
