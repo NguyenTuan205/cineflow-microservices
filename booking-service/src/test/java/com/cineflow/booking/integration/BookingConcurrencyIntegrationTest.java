@@ -95,6 +95,44 @@ class BookingConcurrencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(redissonClient.getLock("lock:showtime:20:seat:2").isLocked()).isFalse();
     }
 
+    @Test
+    void shouldRejectPartiallyOverlappingBookingsAtomicallyAndKeepNonOverlappingSeatBookable() throws Exception {
+        Map<Long, UUID> heldSeats = new ConcurrentHashMap<>();
+        configureStatefulShowtimeStub(30L, heldSeats, 25L);
+
+        int threadCount = 20;
+        ConcurrencyResult result = runConcurrentBookings(
+                threadCount,
+                index -> new CreateBookingRequest(30L, index % 2 == 0 ? List.of(1L, 2L) : List.of(2L, 3L))
+        );
+
+        assertThat(result.createdCount()).isEqualTo(1);
+        assertThat(result.conflictCount()).isEqualTo(threadCount - 1);
+        assertThat(result.otherCount()).isZero();
+        assertThat(bookingRepository.count()).isEqualTo(1);
+        assertThat(heldSeats).containsKey(2L);
+        assertThat(heldSeats).hasSize(2);
+
+        // All Redis locks must be released cleanly
+        assertThat(redissonClient.getLock("lock:showtime:30:seat:1").isLocked()).isFalse();
+        assertThat(redissonClient.getLock("lock:showtime:30:seat:2").isLocked()).isFalse();
+        assertThat(redissonClient.getLock("lock:showtime:30:seat:3").isLocked()).isFalse();
+
+        // The non-overlapping seat from the losing request (A3 if [A1,A2] won, or A1 if [A2,A3] won) must remain bookable
+        Long unheldSeatId = heldSeats.containsKey(1L) ? 3L : 1L;
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-User-Id", "999");
+
+        ResponseEntity<String> followUp = restTemplate.postForEntity(
+                "/api/v1/bookings",
+                new HttpEntity<>(new CreateBookingRequest(30L, List.of(unheldSeatId)), headers),
+                String.class
+        );
+        assertThat(followUp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(bookingRepository.count()).isEqualTo(2);
+    }
+
     private ConcurrencyResult runConcurrentBookings(
             int threadCount,
             java.util.function.IntFunction<CreateBookingRequest> requestFactory
