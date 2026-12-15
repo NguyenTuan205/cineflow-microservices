@@ -68,6 +68,14 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI());
     }
 
+    @ExceptionHandler(BookingRateLimitExceededException.class)
+    public ResponseEntity<ApiError> handleTooManyRequests(
+            BookingRateLimitExceededException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request.getRequestURI());
+    }
+
     @ExceptionHandler(ShowtimeServiceUnavailableException.class)
     public ResponseEntity<ApiError> handleServiceUnavailable(
             ShowtimeServiceUnavailableException ex,

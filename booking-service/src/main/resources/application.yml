@@ -51,3 +51,6 @@ booking:
     enabled: true
     poll-interval: 30s
     batch-size: 50
+  anti-hoarding:
+    cooldown-duration: 5m
+    max-expired-per-showtime: 3

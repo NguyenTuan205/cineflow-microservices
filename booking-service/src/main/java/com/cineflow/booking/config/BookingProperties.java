@@ -9,7 +9,8 @@ public record BookingProperties(
         Duration seatHoldDuration,
         LockProperties lock,
         CircuitBreakerProperties circuitBreaker,
-        ExpiryProperties expiry
+        ExpiryProperties expiry,
+        AntiHoardingProperties antiHoarding
 ) {
     public BookingProperties {
         seatHoldDuration = seatHoldDuration != null ? seatHoldDuration : Duration.ofMinutes(10);
@@ -18,6 +19,7 @@ public record BookingProperties(
                 ? circuitBreaker
                 : new CircuitBreakerProperties(10, 50f, Duration.ofSeconds(15));
         expiry = expiry != null ? expiry : new ExpiryProperties(true, Duration.ofSeconds(30), 50);
+        antiHoarding = antiHoarding != null ? antiHoarding : new AntiHoardingProperties(Duration.ofMinutes(5), 3);
     }
 
     public record LockProperties(Duration waitTime, Duration leaseTime) {
@@ -46,6 +48,13 @@ public record BookingProperties(
             enabled = enabled != null ? enabled : true;
             pollInterval = pollInterval != null ? pollInterval : Duration.ofSeconds(30);
             batchSize = batchSize > 0 ? batchSize : 50;
+        }
+    }
+
+    public record AntiHoardingProperties(Duration cooldownDuration, int maxExpiredPerShowtime) {
+        public AntiHoardingProperties {
+            cooldownDuration = cooldownDuration != null ? cooldownDuration : Duration.ofMinutes(5);
+            maxExpiredPerShowtime = maxExpiredPerShowtime > 0 ? maxExpiredPerShowtime : 3;
         }
     }
 }

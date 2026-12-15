@@ -52,7 +52,8 @@ class SeatLockManagerTest {
                 Duration.ofMinutes(10),
                 new BookingProperties.LockProperties(Duration.ZERO, Duration.ofSeconds(5)),
                 new BookingProperties.CircuitBreakerProperties(10, 50f, Duration.ofSeconds(15)),
-                new BookingProperties.ExpiryProperties(false, Duration.ofSeconds(30), 50)
+                new BookingProperties.ExpiryProperties(false, Duration.ofSeconds(30), 50),
+                new BookingProperties.AntiHoardingProperties(Duration.ofMinutes(5), 3)
         );
         seatLockManager = new SeatLockManager(redissonClient, properties);
     }

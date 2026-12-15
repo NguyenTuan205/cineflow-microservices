@@ -34,4 +34,19 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             nativeQuery = true
     )
     List<Booking> findExpiredPendingBookingsForUpdate(@Param("now") Instant now, @Param("batchSize") int batchSize);
+
+    @Query("""
+            SELECT COUNT(b) AS expiredCount, MAX(b.expiresAt) AS latestExpiresAt
+            FROM Booking b
+            WHERE b.userId = :userId
+              AND b.showtimeId = :showtimeId
+              AND b.status = com.cineflow.booking.entity.BookingStatus.EXPIRED
+            """)
+    ExpiredBookingStats findExpiredBookingStats(@Param("userId") Long userId, @Param("showtimeId") Long showtimeId);
+
+    interface ExpiredBookingStats {
+        long getExpiredCount();
+
+        Instant getLatestExpiresAt();
+    }
 }

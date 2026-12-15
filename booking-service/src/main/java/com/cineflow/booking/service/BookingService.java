@@ -9,6 +9,7 @@ import com.cineflow.booking.dto.HoldSeatsResponse;
 import com.cineflow.booking.entity.Booking;
 import com.cineflow.booking.entity.BookingStatus;
 import com.cineflow.booking.exception.BookingAccessDeniedException;
+import com.cineflow.booking.exception.BookingRateLimitExceededException;
 import com.cineflow.booking.exception.InvalidBookingRequestException;
 import com.cineflow.booking.exception.ResourceNotFoundException;
 import com.cineflow.booking.repository.BookingRepository;
@@ -58,6 +59,7 @@ public class BookingService {
     public BookingResponse createBooking(Long userId, CreateBookingRequest request) {
         validateUserId(userId);
         List<Long> sortedSeatIds = validateAndSortSeatIds(request.seatIds());
+        enforceAntiHoardingPolicy(userId, request.showtimeId());
 
         return seatLockManager.executeWithSeatLocks(
                 request.showtimeId(),
@@ -90,6 +92,25 @@ public class BookingService {
                 holdResponse
         );
         return BookingResponse.from(saved);
+    }
+
+    private void enforceAntiHoardingPolicy(Long userId, Long showtimeId) {
+        BookingProperties.AntiHoardingProperties policy = bookingProperties.antiHoarding();
+        BookingRepository.ExpiredBookingStats stats = bookingRepository.findExpiredBookingStats(userId, showtimeId);
+        if (stats == null || stats.getExpiredCount() == 0) {
+            return;
+        }
+        if (stats.getExpiredCount() >= policy.maxExpiredPerShowtime()) {
+            throw new BookingRateLimitExceededException(
+                    "Maximum number of expired bookings reached for this showtime"
+            );
+        }
+        Instant latestExpiresAt = stats.getLatestExpiresAt();
+        if (latestExpiresAt != null && latestExpiresAt.plus(policy.cooldownDuration()).isAfter(Instant.now())) {
+            throw new BookingRateLimitExceededException(
+                    "Please wait before booking seats for this showtime again after a recent expiration"
+            );
+        }
     }
 
     private void validateUserId(Long userId) {
