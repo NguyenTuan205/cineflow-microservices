@@ -4,24 +4,26 @@ import com.cineflow.common.event.PaymentFailedEvent;
 import com.cineflow.common.event.PaymentSucceededEvent;
 import com.cineflow.payment.dto.CreatePaymentRequest;
 import com.cineflow.payment.dto.MockPaymentOutcome;
+import com.cineflow.payment.dto.PaymentCreationResult;
 import com.cineflow.payment.dto.PaymentResponse;
 import com.cineflow.payment.entity.OutboxEvent;
 import com.cineflow.payment.entity.OutboxStatus;
 import com.cineflow.payment.entity.Payment;
 import com.cineflow.payment.entity.PaymentStatus;
+import com.cineflow.payment.exception.BookingAlreadyPaidException;
+import com.cineflow.payment.exception.IdempotencyConflictException;
 import com.cineflow.payment.exception.InvalidPaymentRequestException;
-import com.cineflow.payment.repository.OutboxEventRepository;
-import com.cineflow.payment.repository.PaymentRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -35,13 +37,11 @@ public class PaymentService {
     private static final String EVENT_TYPE_PAYMENT_SUCCEEDED = "PAYMENT_SUCCEEDED";
     private static final String EVENT_TYPE_PAYMENT_FAILED = "PAYMENT_FAILED";
 
-    private final PaymentRepository paymentRepository;
-    private final OutboxEventRepository outboxEventRepository;
+    private final PaymentPersistenceService paymentPersistenceService;
     private final PaymentRequestHashCalculator requestHashCalculator;
     private final ObjectMapper objectMapper;
 
-    @Transactional
-    public PaymentResponse createPayment(Long userId, String idempotencyKey, CreatePaymentRequest request) {
+    public PaymentCreationResult createPayment(Long userId, String idempotencyKey, CreatePaymentRequest request) {
         validateUserId(userId);
         String normalizedKey = validateAndNormalizeIdempotencyKey(idempotencyKey);
 
@@ -57,6 +57,16 @@ public class PaymentService {
                 outcome,
                 normalizedFailureReason
         );
+
+        Optional<PaymentCreationResult> existingReplay = findExistingPaymentReplay(normalizedKey, requestHash);
+        if (existingReplay.isPresent()) {
+            return existingReplay.get();
+        }
+
+        if (paymentPersistenceService.existsSettledPaymentForBooking(request.bookingId())) {
+            return findExistingPaymentReplay(normalizedKey, requestHash)
+                    .orElseThrow(() -> bookingAlreadyPaid(request.bookingId()));
+        }
 
         Instant now = Instant.now();
         UUID paymentId = UUID.randomUUID();
@@ -76,14 +86,41 @@ public class PaymentService {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
+        OutboxEvent outboxEvent = buildOutboxEvent(payment, now);
 
-        Payment savedPayment = paymentRepository.save(payment);
-        OutboxEvent outboxEvent = buildOutboxEvent(savedPayment, now);
-        outboxEventRepository.save(outboxEvent);
+        try {
+            Payment savedPayment = paymentPersistenceService.persistPaymentAndOutbox(payment, outboxEvent);
+            log.info("Created mock payment {} for booking {} with status {} and outbox event {}",
+                    savedPayment.getId(), savedPayment.getBookingId(), savedPayment.getStatus(), outboxEvent.getEventType());
+            return new PaymentCreationResult(PaymentResponse.from(savedPayment), true);
+        } catch (DataIntegrityViolationException ex) {
+            Optional<PaymentCreationResult> concurrentReplay = findExistingPaymentReplay(normalizedKey, requestHash);
+            if (concurrentReplay.isPresent()) {
+                return concurrentReplay.get();
+            }
+            if (paymentPersistenceService.existsSettledPaymentForBooking(request.bookingId())) {
+                throw bookingAlreadyPaid(request.bookingId());
+            }
+            throw ex;
+        }
+    }
 
-        log.info("Created mock payment {} for booking {} with status {} and outbox event {}",
-                savedPayment.getId(), savedPayment.getBookingId(), savedPayment.getStatus(), outboxEvent.getEventType());
-        return PaymentResponse.from(savedPayment);
+    private Optional<PaymentCreationResult> findExistingPaymentReplay(String normalizedKey, String requestHash) {
+        return paymentPersistenceService.findByIdempotencyKey(normalizedKey)
+                .map(existing -> replayOrReject(existing, requestHash));
+    }
+
+    private BookingAlreadyPaidException bookingAlreadyPaid(UUID bookingId) {
+        return new BookingAlreadyPaidException("Booking already has a settled payment: " + bookingId);
+    }
+
+    private PaymentCreationResult replayOrReject(Payment existing, String requestHash) {
+        if (!existing.getRequestHash().equals(requestHash)) {
+            throw new IdempotencyConflictException(
+                    "Idempotency-Key was already used with a different payment request"
+            );
+        }
+        return new PaymentCreationResult(PaymentResponse.from(existing), false);
     }
 
     private OutboxEvent buildOutboxEvent(Payment payment, Instant occurredAt) {

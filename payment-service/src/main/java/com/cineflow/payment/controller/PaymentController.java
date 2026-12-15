@@ -1,16 +1,17 @@
 package com.cineflow.payment.controller;
 
 import com.cineflow.payment.dto.CreatePaymentRequest;
+import com.cineflow.payment.dto.PaymentCreationResult;
 import com.cineflow.payment.dto.PaymentResponse;
 import com.cineflow.payment.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -21,12 +22,13 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public PaymentResponse createPayment(
+    public ResponseEntity<PaymentResponse> createPayment(
             @RequestHeader("X-User-Id") Long userId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CreatePaymentRequest request
     ) {
-        return paymentService.createPayment(userId, idempotencyKey, request);
+        PaymentCreationResult result = paymentService.createPayment(userId, idempotencyKey, request);
+        HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(result.payment());
     }
 }
