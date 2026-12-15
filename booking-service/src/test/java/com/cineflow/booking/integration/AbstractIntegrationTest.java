@@ -44,6 +44,7 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("clients.showtime.url", () -> "http://localhost:" + SHOWTIME_STUB_SERVER.getAddress().getPort());
+        registry.add("booking.expiry.enabled", () -> "false");
     }
 
     private static HttpServer startShowtimeStubServer() {

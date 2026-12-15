@@ -8,7 +8,8 @@ import java.time.Duration;
 public record BookingProperties(
         Duration seatHoldDuration,
         LockProperties lock,
-        CircuitBreakerProperties circuitBreaker
+        CircuitBreakerProperties circuitBreaker,
+        ExpiryProperties expiry
 ) {
     public BookingProperties {
         seatHoldDuration = seatHoldDuration != null ? seatHoldDuration : Duration.ofMinutes(10);
@@ -16,6 +17,7 @@ public record BookingProperties(
         circuitBreaker = circuitBreaker != null
                 ? circuitBreaker
                 : new CircuitBreakerProperties(10, 50f, Duration.ofSeconds(15));
+        expiry = expiry != null ? expiry : new ExpiryProperties(true, Duration.ofSeconds(30), 50);
     }
 
     public record LockProperties(Duration waitTime, Duration leaseTime) {
@@ -36,6 +38,14 @@ public record BookingProperties(
             waitDurationInOpenState = waitDurationInOpenState != null
                     ? waitDurationInOpenState
                     : Duration.ofSeconds(15);
+        }
+    }
+
+    public record ExpiryProperties(Boolean enabled, Duration pollInterval, int batchSize) {
+        public ExpiryProperties {
+            enabled = enabled != null ? enabled : true;
+            pollInterval = pollInterval != null ? pollInterval : Duration.ofSeconds(30);
+            batchSize = batchSize > 0 ? batchSize : 50;
         }
     }
 }
