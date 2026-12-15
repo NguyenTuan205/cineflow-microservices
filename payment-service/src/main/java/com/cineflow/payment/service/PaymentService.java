@@ -13,6 +13,8 @@ import com.cineflow.payment.entity.PaymentStatus;
 import com.cineflow.payment.exception.BookingAlreadyPaidException;
 import com.cineflow.payment.exception.IdempotencyConflictException;
 import com.cineflow.payment.exception.InvalidPaymentRequestException;
+import com.cineflow.payment.exception.PaymentAccessDeniedException;
+import com.cineflow.payment.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -103,6 +106,23 @@ public class PaymentService {
             }
             throw ex;
         }
+    }
+
+    public PaymentResponse getPaymentById(Long userId, UUID paymentId) {
+        validateUserId(userId);
+        Payment payment = paymentPersistenceService.findById(paymentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
+        if (!payment.getUserId().equals(userId)) {
+            throw new PaymentAccessDeniedException("You do not have permission to access payment: " + paymentId);
+        }
+        return PaymentResponse.from(payment);
+    }
+
+    public List<PaymentResponse> getPaymentsByBookingId(Long userId, UUID bookingId) {
+        validateUserId(userId);
+        return paymentPersistenceService.findByBookingIdAndUserIdOrderByCreatedAtDesc(bookingId, userId).stream()
+                .map(PaymentResponse::from)
+                .toList();
     }
 
     private Optional<PaymentCreationResult> findExistingPaymentReplay(String normalizedKey, String requestHash) {

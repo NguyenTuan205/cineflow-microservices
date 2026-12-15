@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +26,16 @@ public class PaymentPersistenceService {
 
     private final PaymentRepository paymentRepository;
     private final OutboxEventRepository outboxEventRepository;
+
+    @Transactional(readOnly = true)
+    public Optional<Payment> findById(UUID paymentId) {
+        return paymentRepository.findById(paymentId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Payment> findByBookingIdAndUserIdOrderByCreatedAtDesc(UUID bookingId, Long userId) {
+        return paymentRepository.findByBookingIdAndUserIdOrderByCreatedAtDesc(bookingId, userId);
+    }
 
     @Transactional(readOnly = true)
     public Optional<Payment> findByIdempotencyKey(String idempotencyKey) {
