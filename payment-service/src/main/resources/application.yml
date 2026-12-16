@@ -26,3 +26,19 @@ spring:
       port: ${REDIS_PORT:6379}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: payment-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+payment:
+  outbox:
+    relay:
+      enabled: ${PAYMENT_OUTBOX_RELAY_ENABLED:true}
+      poll-interval: ${PAYMENT_OUTBOX_RELAY_POLL_INTERVAL:1s}
+      batch-size: ${PAYMENT_OUTBOX_RELAY_BATCH_SIZE:50}
+      send-timeout: ${PAYMENT_OUTBOX_RELAY_SEND_TIMEOUT:5s}
