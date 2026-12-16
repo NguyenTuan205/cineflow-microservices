@@ -26,6 +26,14 @@ spring:
       port: ${REDIS_PORT:6379}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: booking-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
   cloud:
     openfeign:
       client:
@@ -54,3 +62,9 @@ booking:
   anti-hoarding:
     cooldown-duration: 5m
     max-expired-per-showtime: 3
+  outbox:
+    relay:
+      enabled: ${BOOKING_OUTBOX_RELAY_ENABLED:true}
+      poll-interval: ${BOOKING_OUTBOX_RELAY_POLL_INTERVAL:1s}
+      batch-size: ${BOOKING_OUTBOX_RELAY_BATCH_SIZE:50}
+      send-timeout: ${BOOKING_OUTBOX_RELAY_SEND_TIMEOUT:5s}

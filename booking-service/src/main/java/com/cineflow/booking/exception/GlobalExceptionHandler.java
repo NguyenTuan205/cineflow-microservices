@@ -63,8 +63,8 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.NOT_FOUND, ex.getMessage(), request.getRequestURI());
     }
 
-    @ExceptionHandler(SeatUnavailableException.class)
-    public ResponseEntity<ApiError> handleConflict(SeatUnavailableException ex, HttpServletRequest request) {
+    @ExceptionHandler({SeatUnavailableException.class, BookingStateConflictException.class})
+    public ResponseEntity<ApiError> handleConflict(RuntimeException ex, HttpServletRequest request) {
         return buildError(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI());
     }
 

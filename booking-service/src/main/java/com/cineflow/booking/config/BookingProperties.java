@@ -10,7 +10,8 @@ public record BookingProperties(
         LockProperties lock,
         CircuitBreakerProperties circuitBreaker,
         ExpiryProperties expiry,
-        AntiHoardingProperties antiHoarding
+        AntiHoardingProperties antiHoarding,
+        OutboxProperties outbox
 ) {
     public BookingProperties {
         seatHoldDuration = seatHoldDuration != null ? seatHoldDuration : Duration.ofMinutes(10);
@@ -20,6 +21,7 @@ public record BookingProperties(
                 : new CircuitBreakerProperties(10, 50f, Duration.ofSeconds(15));
         expiry = expiry != null ? expiry : new ExpiryProperties(true, Duration.ofSeconds(30), 50);
         antiHoarding = antiHoarding != null ? antiHoarding : new AntiHoardingProperties(Duration.ofMinutes(5), 3);
+        outbox = outbox != null ? outbox : new OutboxProperties(null);
     }
 
     public record LockProperties(Duration waitTime, Duration leaseTime) {
@@ -55,6 +57,28 @@ public record BookingProperties(
         public AntiHoardingProperties {
             cooldownDuration = cooldownDuration != null ? cooldownDuration : Duration.ofMinutes(5);
             maxExpiredPerShowtime = maxExpiredPerShowtime > 0 ? maxExpiredPerShowtime : 3;
+        }
+    }
+
+    public record OutboxProperties(OutboxRelayProperties relay) {
+        public OutboxProperties {
+            relay = relay != null
+                    ? relay
+                    : new OutboxRelayProperties(true, Duration.ofSeconds(1), 50, Duration.ofSeconds(5));
+        }
+    }
+
+    public record OutboxRelayProperties(
+            Boolean enabled,
+            Duration pollInterval,
+            int batchSize,
+            Duration sendTimeout
+    ) {
+        public OutboxRelayProperties {
+            enabled = enabled != null ? enabled : true;
+            pollInterval = pollInterval != null ? pollInterval : Duration.ofSeconds(1);
+            batchSize = batchSize > 0 ? batchSize : 50;
+            sendTimeout = sendTimeout != null ? sendTimeout : Duration.ofSeconds(5);
         }
     }
 }

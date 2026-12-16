@@ -51,4 +51,12 @@ public class BookingController {
     ) {
         return bookingService.getUserBookings(userId, status);
     }
+
+    @PostMapping("/{bookingId}/cancel")
+    public BookingResponse cancelBooking(
+            @RequestHeader("X-User-Id") Long userId,
+            @PathVariable UUID bookingId
+    ) {
+        return bookingService.cancelBooking(userId, bookingId);
+    }
 }

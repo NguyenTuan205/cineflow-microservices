@@ -7,13 +7,16 @@ import com.cineflow.booking.dto.CreateBookingRequest;
 import com.cineflow.booking.dto.HoldSeatsRequest;
 import com.cineflow.booking.dto.HoldSeatsResponse;
 import com.cineflow.booking.entity.Booking;
+import com.cineflow.booking.entity.BookingItem;
 import com.cineflow.booking.entity.BookingStatus;
 import com.cineflow.booking.exception.BookingAccessDeniedException;
 import com.cineflow.booking.exception.BookingRateLimitExceededException;
+import com.cineflow.booking.exception.BookingStateConflictException;
 import com.cineflow.booking.exception.InvalidBookingRequestException;
 import com.cineflow.booking.exception.ResourceNotFoundException;
 import com.cineflow.booking.repository.BookingRepository;
 import com.cineflow.booking.service.client.ShowtimeHoldClient;
+import com.cineflow.common.event.BookingCancelledEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,11 +31,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BookingService {
 
+    private static final String EVENT_TYPE_BOOKING_CANCELLED = "BOOKING_CANCELLED";
+    private static final String CANCEL_REASON_USER = "USER_CANCELLED";
+
     private final BookingProperties bookingProperties;
     private final SeatLockManager seatLockManager;
     private final ShowtimeHoldClient showtimeHoldClient;
     private final BookingPersistenceService bookingPersistenceService;
     private final BookingRepository bookingRepository;
+    private final BookingOutboxWriter bookingOutboxWriter;
 
     @Transactional(readOnly = true)
     public BookingResponse getBookingById(Long userId, UUID bookingId) {
@@ -54,6 +61,44 @@ public class BookingService {
         return bookings.stream()
                 .map(BookingResponse::from)
                 .toList();
+    }
+
+    @Transactional
+    public BookingResponse cancelBooking(Long userId, UUID bookingId) {
+        validateUserId(userId);
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+        if (!booking.getUserId().equals(userId)) {
+            throw new BookingAccessDeniedException("You do not have permission to cancel booking: " + bookingId);
+        }
+
+        Instant now = Instant.now();
+        if (booking.getStatus() != BookingStatus.PENDING || now.isAfter(booking.getExpiresAt())) {
+            throw new BookingStateConflictException(
+                    "Booking " + bookingId + " cannot be cancelled in status " + booking.getStatus()
+            );
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+        bookingRepository.save(booking);
+
+        List<Long> showtimeSeatIds = booking.getItems().stream()
+                .map(BookingItem::getShowtimeSeatId)
+                .toList();
+
+        UUID eventId = UUID.randomUUID();
+        BookingCancelledEvent cancelledEvent = new BookingCancelledEvent(
+                eventId,
+                booking.getId(),
+                booking.getShowtimeId(),
+                booking.getUserId(),
+                showtimeSeatIds,
+                CANCEL_REASON_USER,
+                now
+        );
+        bookingOutboxWriter.record(eventId, booking.getId(), EVENT_TYPE_BOOKING_CANCELLED, cancelledEvent, now);
+
+        return BookingResponse.from(booking);
     }
 
     public BookingResponse createBooking(Long userId, CreateBookingRequest request) {

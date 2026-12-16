@@ -8,6 +8,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.kafka.KafkaContainer;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -28,6 +29,9 @@ public abstract class AbstractIntegrationTest {
     protected static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine")
             .withExposedPorts(6379);
 
+    @ServiceConnection
+    protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka-native:3.8.0");
+
     protected static final HttpServer SHOWTIME_STUB_SERVER;
     protected static final AtomicReference<Function<StubRequest, StubResponse>> SHOWTIME_STUB_HANDLER =
             new AtomicReference<>();
@@ -36,6 +40,7 @@ public abstract class AbstractIntegrationTest {
     static {
         POSTGRES.start();
         REDIS.start();
+        KAFKA.start();
         SHOWTIME_STUB_SERVER = startShowtimeStubServer();
     }
 
@@ -45,6 +50,7 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("clients.showtime.url", () -> "http://localhost:" + SHOWTIME_STUB_SERVER.getAddress().getPort());
         registry.add("booking.expiry.enabled", () -> "false");
+        registry.add("booking.outbox.relay.enabled", () -> "false");
     }
 
     private static HttpServer startShowtimeStubServer() {
