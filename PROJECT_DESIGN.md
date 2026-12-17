@@ -14,7 +14,7 @@ flowchart LR
 
     GW --> Auth["Auth Service\n(User & JWT Issuance)"]
     GW --> Showtime["Showtime Service\n(Movies, Rooms, Showtimes, Showtime Seats)"]
-    GW --> Booking["Booking Service\n(Seat Hold, Bookings, Saga Orchestration)"]
+    GW --> Booking["Booking Service\n(Seat Hold, Bookings, Saga Choreography)"]
     GW --> Payment["Payment Service\n(Mock Payments, Idempotency & Refunds)"]
 
     Booking -->|"Sync Internal REST\nSeat Hold (Optimistic Lock)"| Showtime
@@ -40,7 +40,7 @@ flowchart LR
 | **API Gateway** | Single public entry point: routes traffic, enforces HS256 JWT verification, enforces Role-based access (`ADMIN` vs `CUSTOMER`), strips spoofed identity headers, and blocks external access to internal endpoints. | Spring Cloud Gateway, Reactive WebFlux |
 | **Auth Service** | `User` registration, login, `Role` assignment (`CUSTOMER`, `ADMIN`), admin seeding, and JWT issuance. | Spring Security, JWT, Flyway, PostgreSQL |
 | **Showtime Service** | Manages movies, theaters, screen rooms, `Showtime` schedules (auto-generating 50 `Showtime Seat`s per `Showtime`), internal `Seat Hold` acquisition, and asynchronous seat confirmation/release via Kafka. | Optimistic Locking, Redis Cache (static catalog only), Kafka Consumer, Flyway |
-| **Booking Service** | Manages `Booking` lifecycle (`PENDING` $\rightarrow$ `CONFIRMED` / `CANCELLED` / `EXPIRED`), short-lived distributed locking, 10-minute `Seat Hold` expiration, anti-hoarding cooldowns, Outbox relay, and `Late Payment` detection. | Redisson MultiLock, OpenFeign + Resilience4j, Transactional Outbox, Kafka |
+| **Booking Service** | Manages `Booking` lifecycle (`PENDING` → `CONFIRMED` / `CANCELLED` / `EXPIRED`), short-lived distributed locking, 10-minute `Seat Hold` expiration, anti-hoarding cooldowns, Outbox relay, and `Late Payment` detection. | Redisson MultiLock, OpenFeign + Resilience4j, Transactional Outbox, Kafka |
 | **Payment Service** | Processes `Payment` requests (`SUCCESS` / `FAILED`), guarantees idempotency via `Idempotency-Key`, publishes payment outcomes through Outbox, and handles `REFUNDED` compensation on `Late Payment`. | Idempotency Key (DB unique constraint), Transactional Outbox, Kafka |
 | **Notification Service** | Stateless Kafka consumer that issues simulated QR ticket notifications on `Booking` confirmation, plus cancellation and refund notices. | Stateless Kafka Consumer, In-Memory Store |
 | **Common Events** | Shared immutable event contracts, topic names, and dead-letter topic naming utilities. Contains zero entities or business logic. | Java Records |
@@ -69,17 +69,17 @@ flowchart LR
 * **Scenario:** `Showtime Service`, `Booking Service`, and `Payment Service` own separate PostgreSQL databases, making distributed ACID transactions impossible. Furthermore, a **Late Payment** can occur when a `SUCCESS` `Payment` arrives right after the 10-minute `Seat Hold` expires and the `Booking` is marked `EXPIRED`.
 * **Solution (Choreography Saga + Transactional Outbox + Blocking Retry/DLT):**
   * **Two-Way Transactional Outbox:** Both `Booking Service` and `Payment Service` persist business state changes and Outbox event records within the **same local database transaction**. Background relay schedulers publish pending Outbox records to Kafka, eliminating dual-write inconsistencies.
-  * **Decoupled Payment Execution:** `Payment Service` processes `POST /payments` independently without a synchronous lookup to `Booking Service`, persisting the `Payment` and its Outbox event locally. Authoritative lifecycle validation happens asynchronously in `Booking Service`.
+  * **Decoupled Payment Execution:** `Payment Service` processes `POST /api/v1/payments` independently without a synchronous lookup to `Booking Service`, persisting the `Payment` and its Outbox event locally. Authoritative lifecycle validation happens asynchronously in `Booking Service`.
   * **Retry-Friendly Payment Failure:** When a `Payment` fails (`FAILED`), `Booking Service` intentionally keeps the `Booking` in `PENDING` status so the `CUSTOMER` can retry payment within the remaining 10-minute `Seat Hold` window. Seats are released only on explicit cancellation (`CANCELLED`) or timeout (`EXPIRED`).
   * **Asynchronous Seat Finalization:** `Showtime Service` consumes `Booking` confirmation, cancellation, and expiration events asynchronously to mark seats `BOOKED` or release them to `AVAILABLE`.
   * **Late Payment Compensation:** If `Booking Service` receives a `Payment` success event for a `Booking` already in `EXPIRED` or `CANCELLED` status, it refuses to confirm the `Booking` and instead records a refund-request Outbox event. `Payment Service` consumes that event and transitions the `Payment` to `REFUNDED`.
   * **Safe Ticket Issuance:** `Notification Service` issues ticket QR codes only upon consuming `Booking` confirmation events—never directly from `Payment` success events.
-  * **Blocking Retry & Per-Service DLT:** All four Kafka consumer services use blocking exponential-backoff retries (`1s` $\rightarrow$ `2s` $\rightarrow$ `4s`) to preserve per-`Booking` message ordering, routing exhausted or malformed payloads to per-service Dead Letter Topics (`<topic>.<service>.dlt`).
+  * **Blocking Retry & Per-Service DLT:** All four Kafka consumer services use blocking exponential-backoff retries (`1s` → `2s` → `4s`) to preserve per-`Booking` message ordering, routing exhausted or malformed payloads to per-service Dead Letter Topics (`<topic>.<groupId>.dlt`).
 
 ### Challenge 4: Payment & Consumer Idempotency
 * **Scenario:** Network timeouts cause clients to retry `POST /payments`, or Kafka at-least-once delivery redelivers an event.
 * **Solution:**
-  * Clients supply an `Idempotency-Key` header on `POST /payments`. `Payment Service` enforces uniqueness at the database level and returns the existing `Payment` outcome on safe retries (rejecting mismatched payloads reusing the same key).
+  * Clients supply an `Idempotency-Key` header on `POST /api/v1/payments`. `Payment Service` enforces uniqueness at the database level and returns the existing `Payment` outcome on safe retries (rejecting mismatched payloads reusing the same key).
   * All Kafka consumers enforce idempotent state transitions (checking current `Booking`, `Showtime Seat`, or `Payment` state and deduplicating processed events).
 
 ### Challenge 5: Gateway-Terminated Security & Caching Strategy
