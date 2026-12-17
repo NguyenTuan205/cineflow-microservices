@@ -11,6 +11,7 @@ public final class SagaTopics {
     public static final String PAYMENT_FAILED = "payment.failed";
     public static final String PAYMENT_REFUND_REQUESTED = "payment.refund_requested";
     public static final String PAYMENT_REFUNDED = "payment.refunded";
+    public static final String DLT_SUFFIX = ".dlt";
 
     private static final Map<String, String> EVENT_TYPE_TO_TOPIC = Map.of(
             "BOOKING_CONFIRMED", BOOKING_CONFIRMED,
@@ -34,5 +35,15 @@ public final class SagaTopics {
             throw new IllegalArgumentException("Unknown outbox event type: " + eventType);
         }
         return topic;
+    }
+
+    public static String dltTopic(String originalTopic, String groupId) {
+        if (originalTopic == null || originalTopic.isBlank()) {
+            throw new IllegalArgumentException("Original topic must not be null or blank");
+        }
+        if (groupId == null || groupId.isBlank()) {
+            throw new IllegalArgumentException("Consumer groupId must not be null or blank");
+        }
+        return originalTopic + "." + groupId + DLT_SUFFIX;
     }
 }

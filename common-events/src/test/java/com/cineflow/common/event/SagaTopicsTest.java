@@ -44,4 +44,40 @@ class SagaTopicsTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unknown outbox event type");
     }
+
+    @Test
+    void exposesCanonicalDltSuffixConstant() {
+        assertThat(SagaTopics.DLT_SUFFIX).isEqualTo(".dlt");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "booking.confirmed, showtime-service, booking.confirmed.showtime-service.dlt",
+            "booking.confirmed, notification-service, booking.confirmed.notification-service.dlt",
+            "booking.cancelled, showtime-service, booking.cancelled.showtime-service.dlt",
+            "booking.expired, showtime-service, booking.expired.showtime-service.dlt",
+            "payment.succeeded, booking-service, payment.succeeded.booking-service.dlt",
+            "payment.failed, booking-service, payment.failed.booking-service.dlt",
+            "payment.refund_requested, payment-service, payment.refund_requested.payment-service.dlt",
+            "payment.refunded, notification-service, payment.refunded.notification-service.dlt"
+    })
+    void buildsPerServiceDltTopicName(String originalTopic, String groupId, String expectedDltTopic) {
+        assertThat(SagaTopics.dltTopic(originalTopic, groupId)).isEqualTo(expectedDltTopic);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void rejectsNullOrBlankTopicWhenBuildingDltTopic(String invalidTopic) {
+        assertThatThrownBy(() -> SagaTopics.dltTopic(invalidTopic, "booking-service"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void rejectsNullOrBlankGroupIdWhenBuildingDltTopic(String invalidGroupId) {
+        assertThatThrownBy(() -> SagaTopics.dltTopic(SagaTopics.BOOKING_CONFIRMED, invalidGroupId))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
