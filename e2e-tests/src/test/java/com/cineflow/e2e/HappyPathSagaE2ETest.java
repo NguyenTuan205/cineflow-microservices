@@ -150,13 +150,4 @@ class HappyPathSagaE2ETest extends AbstractE2ETest {
             assertThat(notificationsRes.json().get(0).get("ticketCode").asText()).isNotBlank();
         });
     }
-
-    private static String seatStatus(JsonNode seatsArray, long seatId) {
-        for (JsonNode seat : seatsArray) {
-            if (seat.get("seatId").asLong() == seatId) {
-                return seat.get("status").asText();
-            }
-        }
-        throw new AssertionError("Seat not found in response: " + seatId);
-    }
 }

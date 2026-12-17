@@ -20,12 +20,15 @@ import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.MountableFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Shared Testcontainers and in-JVM multi-service harness for end-to-end tests.
@@ -302,9 +305,94 @@ public abstract class AbstractE2ETest {
         }
     }
 
+    protected static AuthSession registerAndLoginCustomer(String emailPrefix) {
+        String email = emailPrefix + "-" + UUID.randomUUID() + "@cineflow.local";
+        AuthSession registered = registerCustomer(email, "Customer123!", "E2E Customer");
+        String token = login(email, "Customer123!");
+        return new AuthSession(registered.userId(), token);
+    }
+
+    protected static ShowtimeSetup createShowtimeWithSeats(String adminToken, BigDecimal basePrice) {
+        HttpResult movieRes = postJson(
+                gatewayUrl("/api/v1/movies"),
+                Map.of(
+                        "title", "CineFlow E2E Movie " + UUID.randomUUID(),
+                        "durationMinutes", 150,
+                        "genre", "Sci-Fi",
+                        "releaseDate", "2026-01-15"
+                ),
+                adminToken,
+                Map.of()
+        );
+        if (movieRes.status() != 201) {
+            throw new IllegalStateException("Movie creation failed: " + movieRes.status() + " " + movieRes.rawBody());
+        }
+        long movieId = movieRes.json().get("id").asLong();
+
+        HttpResult theaterRes = postJson(
+                gatewayUrl("/api/v1/theaters"),
+                Map.of("name", "CineFlow IMAX " + UUID.randomUUID(), "address", "123 Galaxy Ave"),
+                adminToken,
+                Map.of()
+        );
+        if (theaterRes.status() != 201) {
+            throw new IllegalStateException("Theater creation failed: " + theaterRes.status() + " " + theaterRes.rawBody());
+        }
+        long theaterId = theaterRes.json().get("id").asLong();
+
+        HttpResult roomRes = postJson(
+                gatewayUrl("/api/v1/theaters/" + theaterId + "/rooms"),
+                Map.of("name", "Hall " + UUID.randomUUID().toString().substring(0, 8)),
+                adminToken,
+                Map.of()
+        );
+        if (roomRes.status() != 201) {
+            throw new IllegalStateException("Room creation failed: " + roomRes.status() + " " + roomRes.rawBody());
+        }
+        long roomId = roomRes.json().get("id").asLong();
+
+        HttpResult showtimeRes = postJson(
+                gatewayUrl("/api/v1/showtimes"),
+                Map.of(
+                        "movieId", movieId,
+                        "roomId", roomId,
+                        "startTime", OffsetDateTime.now().plusDays(2).toString(),
+                        "basePrice", basePrice
+                ),
+                adminToken,
+                Map.of()
+        );
+        if (showtimeRes.status() != 201) {
+            throw new IllegalStateException("Showtime creation failed: " + showtimeRes.status() + " " + showtimeRes.rawBody());
+        }
+        long showtimeId = showtimeRes.json().get("id").asLong();
+
+        HttpResult seatsRes = getJson(gatewayUrl("/api/v1/showtimes/" + showtimeId + "/seats"), null);
+        if (seatsRes.status() != 200) {
+            throw new IllegalStateException("Showtime seats lookup failed: " + seatsRes.status() + " " + seatsRes.rawBody());
+        }
+        List<Long> seatIds = new ArrayList<>();
+        for (JsonNode seat : seatsRes.json()) {
+            seatIds.add(seat.get("seatId").asLong());
+        }
+        return new ShowtimeSetup(showtimeId, seatIds);
+    }
+
+    protected static String seatStatus(JsonNode seatsArray, long seatId) {
+        for (JsonNode seat : seatsArray) {
+            if (seat.get("seatId").asLong() == seatId) {
+                return seat.get("status").asText();
+            }
+        }
+        throw new AssertionError("Seat not found in response: " + seatId);
+    }
+
     protected record HttpResult(int status, JsonNode json, String rawBody) {
     }
 
     protected record AuthSession(long userId, String token) {
+    }
+
+    protected record ShowtimeSetup(long showtimeId, List<Long> seatIds) {
     }
 }
