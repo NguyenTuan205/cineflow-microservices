@@ -1,6 +1,7 @@
 package com.cineflow.showtime.service;
 
 import com.cineflow.common.event.BookingConfirmedEvent;
+import com.cineflow.common.event.NonRetryableEventException;
 import com.cineflow.showtime.entity.SeatStatus;
 import com.cineflow.showtime.entity.ShowtimeSeat;
 import com.cineflow.showtime.repository.ShowtimeSeatRepository;
@@ -21,13 +22,7 @@ public class ShowtimeSeatSagaService {
 
     @Transactional
     public int confirmSeats(BookingConfirmedEvent event) {
-        if (event.showtimeId() == null
-                || event.bookingId() == null
-                || event.showtimeSeatIds() == null
-                || event.showtimeSeatIds().isEmpty()) {
-            log.warn("Ignoring booking.confirmed with incomplete payload eventId={}", event.eventId());
-            return 0;
-        }
+        validateRequiredFields(event.showtimeId(), event.bookingId(), event.showtimeSeatIds(), "booking.confirmed");
 
         List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeIdAndIdIn(
                 event.showtimeId(),
@@ -53,14 +48,7 @@ public class ShowtimeSeatSagaService {
 
     @Transactional
     public int releaseSeats(Long showtimeId, UUID bookingId, List<Long> showtimeSeatIds, String reason) {
-        if (showtimeId == null
-                || bookingId == null
-                || showtimeSeatIds == null
-                || showtimeSeatIds.isEmpty()) {
-            log.warn("Ignoring seat release with incomplete payload bookingId={} showtimeId={} reason={}",
-                    bookingId, showtimeId, reason);
-            return 0;
-        }
+        validateRequiredFields(showtimeId, bookingId, showtimeSeatIds, "seat release");
 
         List<ShowtimeSeat> seats = showtimeSeatRepository.findByShowtimeIdAndIdIn(showtimeId, showtimeSeatIds);
 
@@ -81,5 +69,16 @@ public class ShowtimeSeatSagaService {
         log.info("Released {} showtime seats to AVAILABLE for bookingId={} showtimeId={} reason={}",
                 updated, bookingId, showtimeId, reason);
         return updated;
+    }
+
+    private void validateRequiredFields(Long showtimeId, UUID bookingId, List<Long> showtimeSeatIds, String context) {
+        if (showtimeId == null
+                || bookingId == null
+                || showtimeSeatIds == null
+                || showtimeSeatIds.isEmpty()) {
+            throw new NonRetryableEventException(
+                    "Incomplete " + context + " payload: missing showtimeId, bookingId, or showtimeSeatIds"
+            );
+        }
     }
 }
