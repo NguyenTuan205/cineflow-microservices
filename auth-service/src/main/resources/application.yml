@@ -4,11 +4,23 @@ server:
 spring:
   application:
     name: auth-service
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/auth_db
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/auth_db
     username: ${DB_USER:cineflow}
     password: ${DB_PASSWORD:cineflow123}
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+
+jwt:
+  secret: ${JWT_SECRET:cineflow-dev-jwt-secret-key-at-least-32-bytes-long}
+  expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
