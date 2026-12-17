@@ -1,5 +1,7 @@
 package com.cineflow.auth.integration;
 
+import com.cineflow.auth.config.AdminSeedRunner;
+import com.cineflow.auth.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -10,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +27,12 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @Autowired
+    private AdminSeedRunner adminSeedRunner;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -160,6 +169,84 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
         assertThat(unknownEmailResponse.getBody().get("status").asInt()).isEqualTo(401);
         assertThat(unknownEmailResponse.getBody().get("message").asText())
                 .isEqualTo(wrongPasswordResponse.getBody().get("message").asText());
+    }
+
+    @Test
+    void shouldSeedAdminUserOnStartupAndAllowAdminLogin() {
+        ResponseEntity<JsonNode> loginResponse = postAuth("/api/v1/auth/login", Map.of(
+                "email", "admin@cineflow.local",
+                "password", "Admin123!"
+        ));
+
+        assertThat(loginResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = loginResponse.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.get("user").get("email").asText()).isEqualTo("admin@cineflow.local");
+        assertThat(body.get("user").get("role").asText()).isEqualTo("ADMIN");
+
+        Claims claims = parseClaims(body.get("accessToken").asText());
+        assertThat(claims.get("role", String.class)).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void shouldNotDuplicateAdminUserWhenSeedRunnerRunsRepeatedly() {
+        adminSeedRunner.run(null);
+        adminSeedRunner.run(null);
+
+        long adminCount = userRepository.findAll().stream()
+                .filter(u -> "admin@cineflow.local".equals(u.getEmail()))
+                .count();
+        assertThat(adminCount).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldReturnCurrentUserProfileWhenXUserIdHeaderProvided() {
+        ResponseEntity<JsonNode> registerResponse = postAuth("/api/v1/auth/register", Map.of(
+                "email", "me@example.com",
+                "password", "Password123!",
+                "fullName", "Me User"
+        ));
+        assertThat(registerResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        long userId = registerResponse.getBody().get("user").get("id").asLong();
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-User-Id", String.valueOf(userId));
+        ResponseEntity<JsonNode> meResponse = restTemplate.exchange(
+                "/api/v1/auth/me",
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                JsonNode.class
+        );
+
+        assertThat(meResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = meResponse.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.get("id").asLong()).isEqualTo(userId);
+        assertThat(body.get("email").asText()).isEqualTo("me@example.com");
+        assertThat(body.get("fullName").asText()).isEqualTo("Me User");
+        assertThat(body.get("role").asText()).isEqualTo("CUSTOMER");
+        assertThat(body.get("createdAt").asText()).isNotBlank();
+        assertThat(body.has("passwordHash")).isFalse();
+    }
+
+    @Test
+    void shouldReturnNotFoundOrBadRequestApiErrorOnInvalidMeRequest() {
+        HttpHeaders notFoundHeaders = new HttpHeaders();
+        notFoundHeaders.set("X-User-Id", "999999");
+        ResponseEntity<JsonNode> notFoundResponse = restTemplate.exchange(
+                "/api/v1/auth/me",
+                HttpMethod.GET,
+                new HttpEntity<>(notFoundHeaders),
+                JsonNode.class
+        );
+        assertThat(notFoundResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(notFoundResponse.getBody().get("status").asInt()).isEqualTo(404);
+        assertThat(notFoundResponse.getBody().get("path").asText()).isEqualTo("/api/v1/auth/me");
+
+        ResponseEntity<JsonNode> missingHeaderResponse = restTemplate.getForEntity("/api/v1/auth/me", JsonNode.class);
+        assertThat(missingHeaderResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(missingHeaderResponse.getBody().get("status").asInt()).isEqualTo(400);
+        assertThat(missingHeaderResponse.getBody().get("path").asText()).isEqualTo("/api/v1/auth/me");
     }
 
     private ResponseEntity<JsonNode> postAuth(String path, Map<String, Object> payload) {

@@ -3,11 +3,13 @@ package com.cineflow.auth.service;
 import com.cineflow.auth.dto.AuthResponse;
 import com.cineflow.auth.dto.LoginRequest;
 import com.cineflow.auth.dto.RegisterRequest;
+import com.cineflow.auth.dto.UserProfileResponse;
 import com.cineflow.auth.dto.UserSummary;
 import com.cineflow.auth.entity.Role;
 import com.cineflow.auth.entity.User;
 import com.cineflow.auth.exception.DuplicateEmailException;
 import com.cineflow.auth.exception.InvalidCredentialsException;
+import com.cineflow.auth.exception.UserNotFoundException;
 import com.cineflow.auth.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -50,6 +52,13 @@ public class AuthService {
                 .orElseThrow(InvalidCredentialsException::new);
 
         return issueAuthResponse(user);
+    }
+
+    @Transactional(readOnly = true)
+    public UserProfileResponse getProfile(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+        return UserProfileResponse.from(user);
     }
 
     private AuthResponse issueAuthResponse(User user) {

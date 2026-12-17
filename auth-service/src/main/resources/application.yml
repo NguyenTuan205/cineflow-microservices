@@ -19,6 +19,13 @@ jwt:
   secret: ${JWT_SECRET:cineflow-dev-jwt-secret-key-at-least-32-bytes-long}
   expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}
 
+auth:
+  admin-seed:
+    enabled: ${ADMIN_SEED_ENABLED:true}
+    email: ${ADMIN_SEED_EMAIL:admin@cineflow.local}
+    password: ${ADMIN_SEED_PASSWORD:Admin123!}
+    full-name: ${ADMIN_SEED_FULL_NAME:CineFlow Admin}
+
 management:
   endpoints:
     web:
