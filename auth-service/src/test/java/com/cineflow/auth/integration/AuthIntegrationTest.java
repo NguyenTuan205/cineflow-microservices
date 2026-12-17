@@ -209,14 +209,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
         assertThat(registerResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         long userId = registerResponse.getBody().get("user").get("id").asLong();
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-User-Id", String.valueOf(userId));
-        ResponseEntity<JsonNode> meResponse = restTemplate.exchange(
-                "/api/v1/auth/me",
-                HttpMethod.GET,
-                new HttpEntity<>(headers),
-                JsonNode.class
-        );
+        ResponseEntity<JsonNode> meResponse = getMe(String.valueOf(userId));
 
         assertThat(meResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode body = meResponse.getBody();
@@ -231,14 +224,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void shouldReturnNotFoundOrBadRequestApiErrorOnInvalidMeRequest() {
-        HttpHeaders notFoundHeaders = new HttpHeaders();
-        notFoundHeaders.set("X-User-Id", "999999");
-        ResponseEntity<JsonNode> notFoundResponse = restTemplate.exchange(
-                "/api/v1/auth/me",
-                HttpMethod.GET,
-                new HttpEntity<>(notFoundHeaders),
-                JsonNode.class
-        );
+        ResponseEntity<JsonNode> notFoundResponse = getMe("999999");
         assertThat(notFoundResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(notFoundResponse.getBody().get("status").asInt()).isEqualTo(404);
         assertThat(notFoundResponse.getBody().get("path").asText()).isEqualTo("/api/v1/auth/me");
@@ -247,6 +233,12 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
         assertThat(missingHeaderResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(missingHeaderResponse.getBody().get("status").asInt()).isEqualTo(400);
         assertThat(missingHeaderResponse.getBody().get("path").asText()).isEqualTo("/api/v1/auth/me");
+    }
+
+    private ResponseEntity<JsonNode> getMe(String userIdHeader) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-User-Id", userIdHeader);
+        return restTemplate.exchange("/api/v1/auth/me", HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
     }
 
     private ResponseEntity<JsonNode> postAuth(String path, Map<String, Object> payload) {

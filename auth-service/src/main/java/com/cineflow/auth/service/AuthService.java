@@ -3,7 +3,7 @@ package com.cineflow.auth.service;
 import com.cineflow.auth.dto.AuthResponse;
 import com.cineflow.auth.dto.LoginRequest;
 import com.cineflow.auth.dto.RegisterRequest;
-import com.cineflow.auth.dto.UserProfileResponse;
+import com.cineflow.auth.dto.UserResponse;
 import com.cineflow.auth.dto.UserSummary;
 import com.cineflow.auth.entity.Role;
 import com.cineflow.auth.entity.User;
@@ -33,15 +33,18 @@ public class AuthService {
             throw new DuplicateEmailException(normalizedEmail);
         }
 
-        User user = User.builder()
-                .email(normalizedEmail)
-                .passwordHash(passwordEncoder.encode(request.password()))
-                .fullName(request.fullName().trim())
-                .role(Role.CUSTOMER)
-                .build();
-
-        User saved = userRepository.save(user);
+        User saved = saveNewUser(normalizedEmail, request.password(), request.fullName(), Role.CUSTOMER);
         return issueAuthResponse(saved);
+    }
+
+    @Transactional
+    public boolean seedUserIfAbsent(String email, String rawPassword, String fullName, Role role) {
+        String normalizedEmail = normalizeEmail(email);
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            return false;
+        }
+        saveNewUser(normalizedEmail, rawPassword, fullName, role);
+        return true;
     }
 
     @Transactional(readOnly = true)
@@ -55,10 +58,20 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
-    public UserProfileResponse getProfile(Long userId) {
+    public UserResponse getUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
-        return UserProfileResponse.from(user);
+        return UserResponse.from(user);
+    }
+
+    private User saveNewUser(String normalizedEmail, String rawPassword, String fullName, Role role) {
+        User user = User.builder()
+                .email(normalizedEmail)
+                .passwordHash(passwordEncoder.encode(rawPassword))
+                .fullName(fullName.trim())
+                .role(role)
+                .build();
+        return userRepository.save(user);
     }
 
     private AuthResponse issueAuthResponse(User user) {

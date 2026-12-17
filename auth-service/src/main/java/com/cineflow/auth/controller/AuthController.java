@@ -3,7 +3,7 @@ package com.cineflow.auth.controller;
 import com.cineflow.auth.dto.AuthResponse;
 import com.cineflow.auth.dto.LoginRequest;
 import com.cineflow.auth.dto.RegisterRequest;
-import com.cineflow.auth.dto.UserProfileResponse;
+import com.cineflow.auth.dto.UserResponse;
 import com.cineflow.auth.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +35,7 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public UserProfileResponse me(@RequestHeader("X-User-Id") Long userId) {
-        return authService.getProfile(userId);
+    public UserResponse me(@RequestHeader("X-User-Id") Long userId) {
+        return authService.getUser(userId);
     }
 }

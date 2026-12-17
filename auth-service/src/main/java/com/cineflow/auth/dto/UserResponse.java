@@ -5,15 +5,15 @@ import com.cineflow.auth.entity.User;
 
 import java.time.Instant;
 
-public record UserProfileResponse(
+public record UserResponse(
         Long id,
         String email,
         String fullName,
         Role role,
         Instant createdAt
 ) {
-    public static UserProfileResponse from(User user) {
-        return new UserProfileResponse(
+    public static UserResponse from(User user) {
+        return new UserResponse(
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
