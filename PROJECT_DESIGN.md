@@ -1,31 +1,31 @@
 # CineFlow Microservices — System Architecture & Design
 
-> **Project Goal:** An event-driven cinema ticket booking platform built with Java 21 and Spring Boot, engineered to solve core distributed-systems challenges: **high-concurrency seat contention**, **distributed transactions via Choreography Saga and Transactional Outbox**, **late-payment compensation**, **end-to-end idempotency**, and **gateway-terminated security**.
+> **Project Goal:** An event-driven cinema ticket booking platform built with **Java 21** and **Spring Boot**, focused on three practical backend challenges: **handling concurrent seat bookings**, **managing 10-minute seat holds**, and **keeping payments and events idempotent**.
 
 ---
 
 ## 1. System Architecture
 
-CineFlow is structured as a Maven multi-module monorepo consisting of **1 API Gateway**, **5 Core Microservices**, **1 Shared Event Contract Module**, and **1 End-to-End Test Suite**. Each stateful service owns a dedicated PostgreSQL database (*Database per Service*).
+CineFlow is organized as a Maven multi-module repository with **1 API Gateway**, **5 Core Microservices**, **1 Shared Event Module**, and **1 End-to-End Test Suite**. Each stateful service has its own separate PostgreSQL database (*Database per Service*).
 
 ```mermaid
 flowchart LR
-    Client["Client (Web / API Consumer)"] --> GW["API Gateway\n(Spring Cloud Gateway)\nJWT Verification & Routing"]
+    Client["Client (Web / API Consumer)"] --> GW["API Gateway\n(Spring Cloud Gateway)\nJWT Check & Routing"]
 
-    GW --> Auth["Auth Service\n(User & JWT Issuance)"]
+    GW --> Auth["Auth Service\n(User & JWT)"]
     GW --> Showtime["Showtime Service\n(Movies, Rooms, Showtimes, Showtime Seats)"]
-    GW --> Booking["Booking Service\n(Seat Hold, Bookings, Saga Choreography)"]
-    GW --> Payment["Payment Service\n(Mock Payments, Idempotency & Refunds)"]
+    GW --> Booking["Booking Service\n(Seat Hold & Bookings)"]
+    GW --> Payment["Payment Service\n(Mock Payments & Idempotency)"]
 
-    Booking -->|"Sync Internal REST\nSeat Hold (Optimistic Lock)"| Showtime
+    Booking -->|"Internal REST\nSeat Hold (Optimistic Lock)"| Showtime
 
-    Showtime -.-> Redis[("Redis\nStatic Catalog Cache")]
+    Showtime -.-> Redis[("Redis\nCatalog Cache")]
     Booking -.-> RedisLock[("Redis\nShort-Lived Distributed Lock")]
 
-    Booking <-->|"Kafka Events\n(Transactional Outbox)"| Kafka[["Apache Kafka (KRaft)"]]
-    Payment <-->|"Kafka Events\n(Transactional Outbox)"| Kafka
+    Booking <-->|"Kafka Events"| Kafka[["Apache Kafka (KRaft)"]]
+    Payment <-->|"Kafka Events"| Kafka
     Kafka -->|"Confirmed / Cancelled / Expired"| Showtime
-    Kafka -->|"Confirmed / Cancelled / Refunded"| Noti["Notification Service\n(Stateless Ticket & Notice Emitter)"]
+    Kafka -->|"Confirmed / Cancelled / Refunded"| Noti["Notification Service\n(Ticket & Notice Emitter)"]
 
     Auth --> DB_Auth[("PostgreSQL\nauth_db")]
     Showtime --> DB_Show[("PostgreSQL\nshowtime_db")]
@@ -35,47 +35,47 @@ flowchart LR
 
 ### Component Responsibilities
 
-| Component | Primary Responsibility | Key Patterns & Technologies |
+| Component | Main Responsibility | Key Tools & Patterns |
 | :--- | :--- | :--- |
-| **API Gateway** | Single public entry point: routes traffic, enforces HS256 JWT verification, enforces Role-based access (`ADMIN` vs `CUSTOMER`), strips spoofed identity headers, and blocks external access to internal endpoints. | Spring Cloud Gateway, Reactive WebFlux |
-| **Auth Service** | `User` registration, login, `Role` assignment (`CUSTOMER`, `ADMIN`), admin seeding, and JWT issuance. | Spring Security, JWT, Flyway, PostgreSQL |
-| **Showtime Service** | Manages movies, theaters, screen rooms, `Showtime` schedules (auto-generating 50 `Showtime Seat`s per `Showtime`), internal `Seat Hold` acquisition, and asynchronous seat confirmation/release via Kafka. | Optimistic Locking, Redis Cache (static catalog only), Kafka Consumer, Flyway |
-| **Booking Service** | Manages `Booking` lifecycle (`PENDING` → `CONFIRMED` / `CANCELLED` / `EXPIRED`), short-lived distributed locking, 10-minute `Seat Hold` expiration, anti-hoarding cooldowns, Outbox relay, and `Late Payment` detection. | Redisson MultiLock, OpenFeign + Resilience4j, Transactional Outbox, Kafka |
-| **Payment Service** | Processes `Payment` requests (`SUCCESS` / `FAILED`), guarantees idempotency via `Idempotency-Key`, publishes payment outcomes through Outbox, and handles `REFUNDED` compensation on `Late Payment`. | Idempotency Key (DB unique constraint), Transactional Outbox, Kafka |
-| **Notification Service** | Stateless Kafka consumer that issues simulated QR ticket notifications on `Booking` confirmation, plus cancellation and refund notices. | Stateless Kafka Consumer, In-Memory Store |
-| **Common Events** | Shared immutable event contracts, topic names, and dead-letter topic naming utilities. Contains zero entities or business logic. | Java Records |
+| **API Gateway** | Single entry point: routes requests to services and checks JWT tokens and `Role` permissions. | Spring Cloud Gateway, Reactive WebFlux |
+| **Auth Service** | `User` registration, login, `Role` management (`CUSTOMER`, `ADMIN`), and JWT creation. | Spring Security, JWT, Flyway, PostgreSQL |
+| **Showtime Service** | Manages movies, theaters, screen rooms, `Showtime` schedules (50 `Showtime Seat`s per `Showtime`), `Seat Hold` requests, and seat updates from Kafka. | Optimistic Locking, Kafka Consumer, Flyway |
+| **Booking Service** | Manages `Booking` status (`PENDING` → `CONFIRMED` / `CANCELLED` / `EXPIRED`), short-lived Redis locks, 10-minute `Seat Hold` expiry, and anti-hoarding cooldowns. | Redisson MultiLock, OpenFeign, Kafka |
+| **Payment Service** | Handles mock `Payment` requests (`SUCCESS` / `FAILED`) and prevents double charges with `Idempotency-Key`. | Idempotency Key (DB unique constraint), Kafka |
+| **Notification Service** | Stateless Kafka consumer that creates simulated ticket notices when a `Booking` is confirmed. | Stateless Kafka Consumer, In-Memory Store |
+| **Common Events** | Shared immutable event records and Kafka topic names. Contains no entities or business logic. | Java Records |
 
 ---
 
 ## 2. Core Technical Challenges & Design Decisions
 
-### Challenge 1: Concurrent Seat Contention & Deadlock Prevention
-* **Scenario:** Multiple `User`s simultaneously click "Book" on the same `Showtime Seat`, or two `User`s request overlapping `Seat` sets in opposite order (`[A1, A2]` vs `[A2, A1]`), risking double-booking or lock deadlocks.
-* **Defense-in-Depth Solution:**
-  1. **Short-Lived Distributed MultiLock (In-Memory Guard):** Before acquiring locks, `Booking Service` sorts the requested `Seat` identifiers in ascending order to establish a canonical lock acquisition order and eliminate circular deadlocks. It acquires a short-lived multi-lock on Redis (TTL ~5 seconds) solely for the duration of the hold handshake, releasing it immediately in a `finally` block. Contending requests that fail to acquire the lock are rejected immediately with `409 Conflict`.
-  2. **Fail-Open Resilience:** If Redis is temporarily unreachable, `Booking Service` logs a warning and fails open to `Showtime Service` rather than turning Redis into a hard single point of failure for bookings.
-  3. **Database Optimistic Locking (Final Authority):** `Showtime Service` transitions `Showtime Seat`s from `AVAILABLE` to `LOCKED` (recording the 10-minute `Seat Hold` window) using versioned optimistic locking combined with a uniqueness constraint per `(Showtime, Seat)`. Even during a Redis outage, two `Booking`s can never hold the same `Showtime Seat`.
-  4. **Lazy Expiry Takeover:** If a `Seat Hold` is committed in `Showtime Service` but `Booking` persistence fails (or times out), `Showtime Service` requires no synchronous rollback endpoint. Any `LOCKED` `Showtime Seat` whose hold timestamp has elapsed is treated as `AVAILABLE` on read and reclaimable by subsequent `Seat Hold` requests.
+### Challenge 1: Concurrent Seat Booking & Deadlock Prevention
+* **Problem:** Many `User`s click "Book" on the same `Showtime Seat` at the same time, or two `User`s try to book overlapping `Seat`s in opposite order (`[A1, A2]` vs `[A2, A1]`), which can cause double-booking or lock deadlocks.
+* **Solution:**
+  1. **Short-Lived Redis MultiLock:** Before locking, `Booking Service` sorts the requested `Seat` IDs from lowest to highest so every request locks seats in the same order. This prevents deadlocks. It takes a short-lived multi-lock in Redis (TTL ~5 seconds) only while holding the seats, and always releases it in a `finally` block. Other requests that cannot get the lock fail fast with `409 Conflict`.
+  2. **Fail-Open Fallback:** If Redis is down or cannot be reached, `Booking Service` logs a warning and continues calling `Showtime Service` instead of blocking all bookings.
+  3. **Database Optimistic Locking:** `Showtime Service` changes `Showtime Seat`s from `AVAILABLE` to `LOCKED` (saving the 10-minute `Seat Hold` time) using version-based optimistic locking and a unique rule on `(Showtime, Seat)`. Even if Redis is down, two `Booking`s can never hold the same `Showtime Seat`.
+  4. **Lazy Expiry Check:** If `Showtime Service` saves a `Seat Hold` but `Booking Service` fails to save the `Booking`, no extra rollback API is needed. Any `LOCKED` `Showtime Seat` whose hold time has passed is shown as `AVAILABLE` and can be booked by new requests.
 
 ### Challenge 2: 10-Minute Seat Hold & Anti-Hoarding
-* **Scenario:** A `CUSTOMER` `User` creates a `Booking` and abandons checkout without paying, or repeatedly holds and abandons `Seat`s to block inventory.
-* **Solution (Business Lease Instead of Long-Lived Locks):**
-  * The 10-minute `Seat Hold` is modeled as persisted business state (`PENDING` `Booking` with an expiration timestamp; `LOCKED` `Showtime Seat` with a hold expiration timestamp) rather than holding a Redis distributed lock for 10 minutes.
-  * A scheduled expiration job in `Booking Service` polls overdue `PENDING` `Booking`s in batches using row-level skip-locked reads, transitions them to `EXPIRED`, and records an expiration event in the Outbox within the same local transaction.
-  * `Showtime Service` consumes the expiration event and releases the `Showtime Seat`s back to `AVAILABLE` only if they are still held by that `Booking`.
-  * **Anti-Hoarding Cooldown:** Repeatedly letting `Booking`s expire for the same `Showtime` triggers a temporary cooldown preventing seat hoarding.
-
-### Challenge 3: Payment & Consumer Idempotency
-* **Scenario:** Network timeouts cause clients to retry `POST /api/v1/payments`, or Kafka at-least-once delivery redelivers an event.
+* **Problem:** A `CUSTOMER` `User` creates a `Booking` and leaves the checkout page without paying, or keeps holding and dropping `Seat`s to block others.
 * **Solution:**
-  * Clients supply an `Idempotency-Key` header on `POST /api/v1/payments`. `Payment Service` enforces uniqueness at the database level and returns the existing `Payment` outcome on safe retries (rejecting mismatched payloads reusing the same key).
-  * All Kafka consumers enforce idempotent state transitions (checking current `Booking`, `Showtime Seat`, or `Payment` state and deduplicating processed events).
+  * The 10-minute `Seat Hold` is saved in the database (`PENDING` `Booking` with an expiry time; `LOCKED` `Showtime Seat` with a hold expiry time) instead of keeping a Redis lock open for 10 minutes.
+  * A scheduled job in `Booking Service` checks for expired `PENDING` `Booking`s in small batches, updates them to `EXPIRED`, and saves an expiration event in the same database transaction.
+  * `Showtime Service` reads that event from Kafka and sets the `Showtime Seat`s back to `AVAILABLE` only if they still belong to that `Booking`.
+  * **Anti-Hoarding Cooldown:** If a `User` lets too many `Booking`s expire for the same `Showtime`, a short cooldown stops them from holding more seats.
+
+### Challenge 3: Payment & Event Idempotency
+* **Problem:** Slow networks can cause clients to send the same `POST /api/v1/payments` request twice, or Kafka can deliver the same message more than once.
+* **Solution:**
+  * Clients send an `Idempotency-Key` header on `POST /api/v1/payments`. `Payment Service` checks this key with a unique database constraint: a safe retry returns the saved `Payment` result without charging twice, while a different request body using the same key is rejected.
+  * Kafka consumers check the current `Booking`, `Showtime Seat`, or `Payment` status and skip already-processed events so duplicate messages do not break state.
 
 ---
 
 ## 3. Database Architecture (Database per Service)
 
-Each stateful service has its own isolated PostgreSQL database (`auth_db`, `showtime_db`, `booking_db`, `payment_db`) managed via Flyway migrations. Cross-database joins and foreign keys across service boundaries are strictly prohibited.
+Each stateful service has its own separate PostgreSQL database (`auth_db`, `showtime_db`, `booking_db`, `payment_db`) managed with Flyway migrations. Cross-database joins and foreign keys between services are not allowed.
 
 ```mermaid
 erDiagram
@@ -181,7 +181,7 @@ erDiagram
 
 ---
 
-## 4. End-to-End Saga Flow
+## 4. End-to-End Booking & Payment Flow
 
 ```mermaid
 sequenceDiagram
@@ -196,45 +196,45 @@ sequenceDiagram
 
     Note over U,S: Phase 1: Seat Selection & 10-Minute Seat Hold
     U->>GW: POST /api/v1/bookings
-    GW->>GW: Verify JWT & Inject Identity Headers
+    GW->>GW: Check JWT & Forward User Info
     GW->>B: Forward Request
-    B->>B: Sort Seat IDs (Deadlock Prevention)
+    B->>B: Sort Seat IDs (Prevent Deadlock)
     B->>R: Acquire Short-Lived MultiLock (5s TTL)
-    alt Lock Contention
-        R-->>B: Lock Unavailable
+    alt Lock Already Taken
+        R-->>B: Lock Failed
         B-->>U: 409 Conflict
     else Lock Acquired (or Fail-Open if Redis Down)
         B->>S: Internal Seat Hold (Optimistic Lock)
-        S-->>B: 200 OK (Held Prices & Hold Expiry)
-        B->>B: Persist Booking (PENDING, +10m)
+        S-->>B: 200 OK (Seat Prices & Hold Expiry)
+        B->>B: Save Booking (PENDING, +10m)
         B->>R: Release MultiLock (finally)
         B-->>U: 201 Created
     end
 
-    Note over U,P: Phase 2: Idempotent Payment Attempt
+    Note over U,P: Phase 2: Idempotent Payment
     U->>GW: POST /api/v1/payments (Idempotency-Key)
     GW->>P: Forward Request
-    P->>P: Check Idempotency-Key & Persist Payment + Outbox (Local TX)
-    P-->>U: 201 Created / 200 OK (Idempotent Replay)
+    P->>P: Check Idempotency-Key & Save Payment (Local TX)
+    P-->>U: 201 Created / 200 OK (Safe Retry)
 
-    Note over B,N: Phase 3: Asynchronous Choreography Saga
+    Note over B,N: Phase 3: Async Updates via Kafka
     alt Payment Succeeded
         P->>K: Publish payment.succeeded
         K->>B: Consume payment.succeeded
         alt Booking is PENDING and Not Expired
-            B->>B: Update Booking -> CONFIRMED + Outbox (Local TX)
+            B->>B: Update Booking -> CONFIRMED
             B->>K: Publish booking.confirmed
-            K->>S: Confirm Showtime Seats -> BOOKED
-            K->>N: Issue Ticket Notification
-        else Late Payment (Booking is EXPIRED or CANCELLED)
-            B->>B: Keep EXPIRED/CANCELLED + Outbox Refund Request
+            K->>S: Update Showtime Seats -> BOOKED
+            K->>N: Send Ticket Notice
+        else Late Payment (Booking EXPIRED or CANCELLED)
+            B->>B: Keep EXPIRED/CANCELLED & Request Refund
             B->>K: Publish payment.refund_requested
-            K->>P: Transition Payment -> REFUNDED
+            K->>P: Update Payment -> REFUNDED
         end
     else Payment Failed
         P->>K: Publish payment.failed
         K->>B: Consume payment.failed
-        B->>B: Keep Booking PENDING (Retry Allowed Until Expiry or Cancel)
+        B->>B: Keep Booking PENDING (Can Retry Until Expiry or Cancel)
     end
 ```
 
@@ -243,10 +243,9 @@ sequenceDiagram
 ## 5. Tech Stack
 
 * **Language & Framework:** Java 21, Spring Boot 3.4, Spring Cloud 2024 (Gateway, OpenFeign)
-* **Databases & Migrations:** PostgreSQL 16 (4 isolated databases), Flyway
+* **Databases & Migrations:** PostgreSQL 16 (4 separate databases), Flyway
 * **Caching & Distributed Locking:** Redis 7, Redisson, Spring Data Redis
-* **Messaging:** Apache Kafka (KRaft mode), Spring Kafka (Transactional Outbox + Blocking Retry + Per-Service DLT)
-* **Resilience:** Resilience4j (Circuit Breaker & TimeLimiter)
-* **Security:** Spring Security, HS256 JWT (Gateway-terminated verification)
+* **Messaging:** Apache Kafka (KRaft mode), Spring Kafka
+* **Security:** Spring Security, HS256 JWT
 * **Testing:** JUnit 5, Awaitility, Testcontainers (PostgreSQL, Redis, Kafka), Cross-Service E2E Suite
-* **Containerization & Packaging:** Docker multi-stage builds, Docker Compose, OpenAPI / Swagger 3
+* **Containers & Docs:** Docker multi-stage builds, Docker Compose, OpenAPI / Swagger 3

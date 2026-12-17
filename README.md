@@ -1,8 +1,8 @@
 # CineFlow Microservices
 
-An event-driven cinema ticket booking platform built with **Java 21**, **Spring Boot 3.4**, **Spring Cloud**, **PostgreSQL**, **Redis (Redisson)**, and **Apache Kafka (KRaft)**. Designed to solve high-concurrency seat contention, distributed transactions across isolated databases, `Late Payment` compensation, and end-to-end idempotency.
+An event-driven cinema ticket booking platform built with **Java 21**, **Spring Boot 3.4**, **Spring Cloud**, **PostgreSQL**, **Redis (Redisson)**, and **Apache Kafka (KRaft)**. Focused on three practical backend challenges: **handling concurrent seat bookings**, **managing 10-minute seat holds**, and **keeping payments and events idempotent**.
 
-For full system architecture, database-per-service ERD, Saga sequence diagrams, and ADR trade-offs, see **[PROJECT_DESIGN.md](./PROJECT_DESIGN.md)**.
+For the full system architecture, database ERD, and booking & payment flow diagrams, see **[PROJECT_DESIGN.md](./PROJECT_DESIGN.md)**.
 
 ---
 
@@ -21,8 +21,8 @@ flowchart LR
     Showtime -.-> Redis[("Redis\nCatalog Cache")]
     Booking -.-> RedisLock[("Redis\nShort-Lived MultiLock")]
 
-    Booking <-->|"Outbox + Saga"| Kafka[["Apache Kafka (KRaft)"]]
-    Payment <-->|"Outbox + Saga"| Kafka
+    Booking <-->|"Kafka Events"| Kafka[["Apache Kafka (KRaft)"]]
+    Payment <-->|"Kafka Events"| Kafka
     Kafka -->|"Confirmed / Cancelled / Expired"| Showtime
     Kafka -->|"Confirmed / Cancelled / Refunded"| Noti["Notification Service (:8085)"]
 
@@ -34,12 +34,9 @@ flowchart LR
 
 ### Core Engineering Highlights
 
-- **Defense-in-Depth Concurrency Control:** Canonical seat-ID sorting + short-lived `RedissonMultiLock` (5s TTL, fail-open on Redis outage) backed by PostgreSQL Optimistic Locking and `UNIQUE(showtime_id, seat_id)`.
-- **10-Minute Seat Hold Business Lease:** Modeled as persisted state (`PENDING` `Booking` + `LOCKED` `Showtime Seat` with expiration timestamp) rather than long-lived distributed locks; includes a skip-locked batch expiry job, lazy expiry takeover, and anti-hoarding cooldowns.
-- **Two-Way Transactional Outbox & Choreography Saga:** Both `Booking Service` and `Payment Service` persist state changes and Outbox events in the same local transaction, eliminating dual-write bugs.
-- **Retry-Friendly Payment Failure & Late Payment Compensation:** `FAILED` `Payment`s leave the `Booking` in `PENDING` for retry until cancellation or expiry. A `SUCCESS` `Payment` arriving after `Booking` expiration (`Late Payment`) triggers `payment.refund_requested` so `Payment Service` transitions the `Payment` to `REFUNDED`.
-- **Idempotency & Consumer Resilience:** `Idempotency-Key` enforcement on `POST /api/v1/payments`, blocking exponential-backoff retries (`1s → 2s → 4s`) to preserve per-`Booking` ordering, and per-service Dead Letter Topics (`<topic>.<groupId>.dlt`).
-- **Gateway-Terminated Security:** `API Gateway` validates HS256 JWTs, enforces `ADMIN` `Role` checks on catalog mutations, strips spoofed identity headers, and blocks external `/internal/**` access.
+- **Concurrent Seat Booking & Deadlock Prevention:** Sorts seat IDs from lowest to highest before taking a short-lived `RedissonMultiLock` (5s TTL, fail-open if Redis is down), backed by PostgreSQL Optimistic Locking and a unique `(showtime_id, seat_id)` rule.
+- **10-Minute Seat Hold & Anti-Hoarding:** Saves the 10-minute `Seat Hold` in the database (`PENDING` `Booking` + `LOCKED` `Showtime Seat` with expiry time) instead of keeping a Redis lock for 10 minutes; includes a batch expiry job, lazy expiry check, and anti-hoarding cooldowns.
+- **Payment & Event Idempotency:** Checks `Idempotency-Key` on `POST /api/v1/payments` with a unique database constraint to prevent double charges on retries, and skips already-processed Kafka events in consumers.
 
 ---
 
@@ -47,17 +44,17 @@ flowchart LR
 
 ```text
 cineflow-microservices/
-├── api-gateway/           # Spring Cloud Gateway (JWT verification, RBAC, routing)
-├── auth-service/          # User registration, login, admin seeding, JWT issuance
+├── api-gateway/           # Spring Cloud Gateway (JWT check, RBAC, routing)
+├── auth-service/          # User registration, login, admin seed, JWT creation
 ├── showtime-service/      # Movies, theaters, rooms, Showtimes, Showtime Seats
-├── booking-service/       # Seat Hold, Booking lifecycle, Redisson lock, Outbox, expiry job
-├── payment-service/       # Mock Payment processing, Idempotency-Key, Outbox, refunds
-├── notification-service/  # Stateless Kafka consumer for ticket & notice emission
-├── common-events/         # Shared Java record event contracts & DLT naming helpers
+├── booking-service/       # Seat Hold, Booking status, Redisson lock, expiry job
+├── payment-service/       # Mock Payment handling, Idempotency-Key
+├── notification-service/  # Stateless Kafka consumer for ticket notices
+├── common-events/         # Shared Java record event contracts & topic names
 ├── e2e-tests/             # Cross-service Testcontainers E2E suite (Postgres, Redis, Kafka)
-├── infra/postgres/        # Multi-database initialization script (4 isolated DBs)
-├── docker-compose.yml     # Full-stack & infrastructure-only Compose definitions
-└── PROJECT_DESIGN.md      # Detailed architecture, ERD, and Saga sequence diagrams
+├── infra/postgres/        # Multi-database init script (4 separate DBs)
+├── docker-compose.yml     # Full-stack & infrastructure-only Compose setup
+└── PROJECT_DESIGN.md      # System architecture, ERD, and flow diagrams
 ```
 
 ---
