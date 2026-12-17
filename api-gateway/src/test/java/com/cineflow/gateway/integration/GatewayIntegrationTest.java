@@ -143,6 +143,79 @@ class GatewayIntegrationTest {
         assertThat(LAST_REQUEST.get()).isNull();
     }
 
+    @Test
+    void shouldAllowPublicCatalogReadsAndActuatorHealthWithoutJwt() {
+        assertPublicRequestStripsSpoofedHeaders(HttpMethod.GET, "/api/v1/theaters");
+        assertPublicRequestStripsSpoofedHeaders(HttpMethod.GET, "/api/v1/showtimes/1/seats");
+
+        webTestClient.get()
+                .uri("/actuator/health")
+                .exchange()
+                .expectStatus().isOk();
+    }
+
+    @Test
+    void shouldEnforceAdminRoleOnCatalogMutations() {
+        webTestClient.post()
+                .uri("/api/v1/movies")
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.UNAUTHORIZED)
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(401)
+                .jsonPath("$.path").isEqualTo("/api/v1/movies");
+
+        String customerToken = signToken("42", "CUSTOMER", jwtSecret, Instant.now().plusSeconds(3600));
+        assertForbiddenApiError(HttpMethod.POST, "/api/v1/movies", customerToken);
+        assertForbiddenApiError(HttpMethod.PUT, "/api/v1/theaters/1", customerToken);
+        assertForbiddenApiError(HttpMethod.DELETE, "/api/v1/showtimes/1", customerToken);
+        assertThat(LAST_REQUEST.get()).isNull();
+
+        String adminToken = signToken("1", "ADMIN", jwtSecret, Instant.now().plusSeconds(3600));
+        assertProtectedRouteInjectsIdentity(HttpMethod.POST, "/api/v1/movies", adminToken, "1", "ADMIN");
+        assertProtectedRouteInjectsIdentity(HttpMethod.PUT, "/api/v1/theaters/1", adminToken, "1", "ADMIN");
+        assertProtectedRouteInjectsIdentity(HttpMethod.DELETE, "/api/v1/showtimes/1", adminToken, "1", "ADMIN");
+    }
+
+    @Test
+    void shouldBlockInternalRoutesEvenWithAdminJwt() {
+        String adminToken = signToken("1", "ADMIN", jwtSecret, Instant.now().plusSeconds(3600));
+
+        assertForbiddenApiError(HttpMethod.POST, "/internal/showtimes/1/seats/hold", null);
+        assertForbiddenApiError(HttpMethod.POST, "/internal/showtimes/1/seats/hold", adminToken);
+        assertThat(LAST_REQUEST.get()).isNull();
+    }
+
+    @Test
+    void shouldReturnCorsHeadersOnPreflightOptionsRequest() {
+        webTestClient.options()
+                .uri("http://localhost/api/v1/bookings")
+                .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization, Content-Type, Idempotency-Key")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173")
+                .expectHeader().value(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, methods ->
+                        assertThat(methods).contains("POST"))
+                .expectHeader().value(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, headers ->
+                        assertThat(headers).contains("Authorization", "Content-Type", "Idempotency-Key"));
+    }
+
+    private void assertForbiddenApiError(HttpMethod method, String path, String token) {
+        WebTestClient.RequestHeadersSpec<?> spec = webTestClient.method(method).uri(path);
+        if (token != null) {
+            spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        }
+        spec.exchange()
+                .expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(403)
+                .jsonPath("$.error").isEqualTo("Forbidden")
+                .jsonPath("$.path").isEqualTo(path)
+                .jsonPath("$.message").isNotEmpty()
+                .jsonPath("$.timestamp").isNotEmpty();
+    }
+
     private void assertUnauthorizedApiError(String path, String authHeader) {
         WebTestClient.RequestHeadersSpec<?> spec = webTestClient.get().uri(path);
         if (authHeader != null) {

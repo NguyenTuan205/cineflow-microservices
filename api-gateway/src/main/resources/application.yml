@@ -29,6 +29,9 @@ spring:
 jwt:
   secret: ${JWT_SECRET:cineflow-dev-jwt-secret-key-at-least-32-bytes-long}
 
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:[*]}
+
 management:
   endpoints:
     web:
