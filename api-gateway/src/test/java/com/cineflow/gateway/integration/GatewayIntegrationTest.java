@@ -202,30 +202,23 @@ class GatewayIntegrationTest {
     }
 
     private void assertForbiddenApiError(HttpMethod method, String path, String token) {
-        WebTestClient.RequestHeadersSpec<?> spec = webTestClient.method(method).uri(path);
-        if (token != null) {
-            spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
-        }
-        spec.exchange()
-                .expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
-                .expectBody()
-                .jsonPath("$.status").isEqualTo(403)
-                .jsonPath("$.error").isEqualTo("Forbidden")
-                .jsonPath("$.path").isEqualTo(path)
-                .jsonPath("$.message").isNotEmpty()
-                .jsonPath("$.timestamp").isNotEmpty();
+        assertApiError(method, path, token != null ? "Bearer " + token : null, HttpStatus.FORBIDDEN);
     }
 
     private void assertUnauthorizedApiError(String path, String authHeader) {
-        WebTestClient.RequestHeadersSpec<?> spec = webTestClient.get().uri(path);
+        assertApiError(HttpMethod.GET, path, authHeader, HttpStatus.UNAUTHORIZED);
+    }
+
+    private void assertApiError(HttpMethod method, String path, String authHeader, HttpStatus expectedStatus) {
+        WebTestClient.RequestHeadersSpec<?> spec = webTestClient.method(method).uri(path);
         if (authHeader != null) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, authHeader);
         }
         spec.exchange()
-                .expectStatus().isEqualTo(HttpStatus.UNAUTHORIZED)
+                .expectStatus().isEqualTo(expectedStatus)
                 .expectBody()
-                .jsonPath("$.status").isEqualTo(401)
-                .jsonPath("$.error").isEqualTo("Unauthorized")
+                .jsonPath("$.status").isEqualTo(expectedStatus.value())
+                .jsonPath("$.error").isEqualTo(expectedStatus.getReasonPhrase())
                 .jsonPath("$.path").isEqualTo(path)
                 .jsonPath("$.message").isNotEmpty()
                 .jsonPath("$.timestamp").isNotEmpty();
