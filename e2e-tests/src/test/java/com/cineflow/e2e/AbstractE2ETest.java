@@ -22,6 +22,7 @@ import org.testcontainers.utility.MountableFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,27 @@ public abstract class AbstractE2ETest {
     protected static final String JWT_SECRET = "cineflow-e2e-jwt-secret-key-at-least-32-bytes-long";
     protected static final String ADMIN_EMAIL = "admin@cineflow.local";
     protected static final String ADMIN_PASSWORD = "Admin123!";
+
+    private static final List<String> GATEWAY_WARNING_EXCLUDE = List.of(
+            "org.springframework.cloud.gateway.config.GatewayClassPathWarningAutoConfiguration"
+    );
+    private static final List<String> GATEWAY_SERVLET_EXCLUDES = List.of(
+            "org.springframework.cloud.gateway.config.GatewayRedisAutoConfiguration",
+            "org.springframework.cloud.gateway.config.GatewayMetricsAutoConfiguration"
+    );
+    private static final List<String> SECURITY_EXCLUDES = List.of(
+            "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration",
+            "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration",
+            "org.springframework.boot.autoconfigure.security.reactive.ReactiveSecurityAutoConfiguration",
+            "org.springframework.boot.autoconfigure.security.reactive.ReactiveUserDetailsServiceAutoConfiguration",
+            "org.springframework.boot.actuate.autoconfigure.security.servlet.ManagementWebSecurityAutoConfiguration",
+            "org.springframework.boot.actuate.autoconfigure.security.reactive.ReactiveManagementWebSecurityAutoConfiguration"
+    );
+    private static final List<String> JPA_EXCLUDES = List.of(
+            "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
+            "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration",
+            "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration"
+    );
 
     protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
             .withUsername("cineflow")
@@ -72,92 +94,56 @@ public abstract class AbstractE2ETest {
         REDIS.start();
         KAFKA.start();
 
-        AUTH_CTX = startService(AuthServiceApplication.class, "auth-service", WebApplicationType.SERVLET, Map.of());
+        AUTH_CTX = startService(AuthServiceApplication.class, "auth-service", WebApplicationType.SERVLET,
+                List.of(), Map.of());
         AUTH_PORT = portOf(AUTH_CTX);
 
         SHOWTIME_CTX = startService(ShowtimeServiceApplication.class, "showtime-service", WebApplicationType.SERVLET,
-                servletNoSecurityProps());
+                SECURITY_EXCLUDES, Map.of());
         SHOWTIME_PORT = portOf(SHOWTIME_CTX);
 
-        Map<String, Object> bookingProps = new HashMap<>(servletNoSecurityProps());
-        bookingProps.put("SHOWTIME_SERVICE_URL", "http://localhost:" + SHOWTIME_PORT);
-        bookingProps.put("booking.outbox.relay.poll-interval", "200ms");
-        BOOKING_CTX = startService(BookingServiceApplication.class, "booking-service", WebApplicationType.SERVLET, bookingProps);
+        BOOKING_CTX = startService(BookingServiceApplication.class, "booking-service", WebApplicationType.SERVLET,
+                SECURITY_EXCLUDES, Map.of(
+                        "SHOWTIME_SERVICE_URL", "http://localhost:" + SHOWTIME_PORT,
+                        "booking.outbox.relay.poll-interval", "200ms"
+                ));
         BOOKING_PORT = portOf(BOOKING_CTX);
 
-        Map<String, Object> paymentProps = new HashMap<>(servletNoSecurityProps());
-        paymentProps.put("payment.outbox.relay.poll-interval", "200ms");
-        PAYMENT_CTX = startService(PaymentServiceApplication.class, "payment-service", WebApplicationType.SERVLET, paymentProps);
+        PAYMENT_CTX = startService(PaymentServiceApplication.class, "payment-service", WebApplicationType.SERVLET,
+                SECURITY_EXCLUDES, Map.of(
+                        "payment.outbox.relay.poll-interval", "200ms"
+                ));
         PAYMENT_PORT = portOf(PAYMENT_CTX);
 
-        NOTIFICATION_CTX = startService(NotificationServiceApplication.class, "notification-service", WebApplicationType.SERVLET, Map.of(
-                "spring.autoconfigure.exclude",
-                String.join(",",
-                        "org.springframework.cloud.gateway.config.GatewayClassPathWarningAutoConfiguration",
-                        "org.springframework.cloud.gateway.config.GatewayRedisAutoConfiguration",
-                        "org.springframework.cloud.gateway.config.GatewayMetricsAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.reactive.ReactiveSecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.reactive.ReactiveUserDetailsServiceAutoConfiguration",
-                        "org.springframework.boot.actuate.autoconfigure.security.servlet.ManagementWebSecurityAutoConfiguration",
-                        "org.springframework.boot.actuate.autoconfigure.security.reactive.ReactiveManagementWebSecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration"
-                )
-        ));
+        List<String> notificationExcludes = new ArrayList<>(SECURITY_EXCLUDES);
+        notificationExcludes.addAll(JPA_EXCLUDES);
+        NOTIFICATION_CTX = startService(NotificationServiceApplication.class, "notification-service", WebApplicationType.SERVLET,
+                notificationExcludes, Map.of());
         NOTIFICATION_PORT = portOf(NOTIFICATION_CTX);
 
-        GATEWAY_CTX = startService(ApiGatewayApplication.class, "api-gateway", WebApplicationType.REACTIVE, Map.of(
-                "AUTH_SERVICE_URL", "http://localhost:" + AUTH_PORT,
-                "SHOWTIME_SERVICE_URL", "http://localhost:" + SHOWTIME_PORT,
-                "BOOKING_SERVICE_URL", "http://localhost:" + BOOKING_PORT,
-                "PAYMENT_SERVICE_URL", "http://localhost:" + PAYMENT_PORT,
-                "spring.autoconfigure.exclude",
-                String.join(",",
-                        "org.springframework.cloud.gateway.config.GatewayClassPathWarningAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.reactive.ReactiveSecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.reactive.ReactiveUserDetailsServiceAutoConfiguration",
-                        "org.springframework.boot.actuate.autoconfigure.security.servlet.ManagementWebSecurityAutoConfiguration",
-                        "org.springframework.boot.actuate.autoconfigure.security.reactive.ReactiveManagementWebSecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"
-                )
-        ));
+        List<String> gatewayExcludes = new ArrayList<>(SECURITY_EXCLUDES);
+        gatewayExcludes.addAll(JPA_EXCLUDES);
+        gatewayExcludes.add("org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration");
+        GATEWAY_CTX = startService(ApiGatewayApplication.class, "api-gateway", WebApplicationType.REACTIVE,
+                gatewayExcludes, Map.of(
+                        "AUTH_SERVICE_URL", "http://localhost:" + AUTH_PORT,
+                        "SHOWTIME_SERVICE_URL", "http://localhost:" + SHOWTIME_PORT,
+                        "BOOKING_SERVICE_URL", "http://localhost:" + BOOKING_PORT,
+                        "PAYMENT_SERVICE_URL", "http://localhost:" + PAYMENT_PORT
+                ));
         GATEWAY_PORT = portOf(GATEWAY_CTX);
 
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            List.of(GATEWAY_CTX, NOTIFICATION_CTX, PAYMENT_CTX, BOOKING_CTX, SHOWTIME_CTX, AUTH_CTX)
-                    .forEach(ConfigurableApplicationContext::close);
-        }));
-    }
-
-    private static Map<String, Object> servletNoSecurityProps() {
-        return Map.of(
-                "spring.autoconfigure.exclude",
-                String.join(",",
-                        "org.springframework.cloud.gateway.config.GatewayClassPathWarningAutoConfiguration",
-                        "org.springframework.cloud.gateway.config.GatewayRedisAutoConfiguration",
-                        "org.springframework.cloud.gateway.config.GatewayMetricsAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.reactive.ReactiveSecurityAutoConfiguration",
-                        "org.springframework.boot.autoconfigure.security.reactive.ReactiveUserDetailsServiceAutoConfiguration",
-                        "org.springframework.boot.actuate.autoconfigure.security.servlet.ManagementWebSecurityAutoConfiguration",
-                        "org.springframework.boot.actuate.autoconfigure.security.reactive.ReactiveManagementWebSecurityAutoConfiguration"
-                )
-        );
+        Runtime.getRuntime().addShutdownHook(new Thread(() ->
+                List.of(GATEWAY_CTX, NOTIFICATION_CTX, PAYMENT_CTX, BOOKING_CTX, SHOWTIME_CTX, AUTH_CTX)
+                        .forEach(ConfigurableApplicationContext::close)
+        ));
     }
 
     private static ConfigurableApplicationContext startService(
             Class<?> appClass,
             String serviceDir,
             WebApplicationType webType,
+            List<String> extraExcludes,
             Map<String, Object> extraProps
     ) {
         Map<String, Object> props = new HashMap<>();
@@ -191,14 +177,13 @@ public abstract class AbstractE2ETest {
             props.put("spring.flyway.locations", "filesystem:" + migrationDir.toAbsolutePath());
         }
 
+        List<String> excludes = new ArrayList<>(GATEWAY_WARNING_EXCLUDE);
         if (webType == WebApplicationType.SERVLET) {
             props.put("spring.cloud.gateway.enabled", "false");
-            props.put("spring.autoconfigure.exclude", String.join(",",
-                    "org.springframework.cloud.gateway.config.GatewayClassPathWarningAutoConfiguration",
-                    "org.springframework.cloud.gateway.config.GatewayRedisAutoConfiguration",
-                    "org.springframework.cloud.gateway.config.GatewayMetricsAutoConfiguration"
-            ));
+            excludes.addAll(GATEWAY_SERVLET_EXCLUDES);
         }
+        excludes.addAll(extraExcludes);
+        props.put("spring.autoconfigure.exclude", String.join(",", excludes));
 
         props.putAll(extraProps);
 
@@ -251,22 +236,19 @@ public abstract class AbstractE2ETest {
         var spec = HTTP.post()
                 .uri(url)
                 .contentType(MediaType.APPLICATION_JSON);
-        if (bearerToken != null) {
-            spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
-        }
         if (extraHeaders != null) {
             for (var entry : extraHeaders.entrySet()) {
                 spec = spec.header(entry.getKey(), entry.getValue());
             }
         }
-        return spec.body(body).exchange((req, res) -> {
-            String rawBody = new String(res.getBody().readAllBytes());
-            return new HttpResult(res.getStatusCode().value(), parseJsonQuietly(rawBody), rawBody);
-        });
+        return executeJson(spec.body(body), bearerToken);
     }
 
     protected static HttpResult getJson(String url, String bearerToken) {
-        var spec = HTTP.get().uri(url);
+        return executeJson(HTTP.get().uri(url), bearerToken);
+    }
+
+    private static HttpResult executeJson(RestClient.RequestHeadersSpec<?> spec, String bearerToken) {
         if (bearerToken != null) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
         }
@@ -277,14 +259,18 @@ public abstract class AbstractE2ETest {
     }
 
     protected static String loginAsAdmin() {
+        return login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    }
+
+    protected static String login(String email, String password) {
         HttpResult res = postJson(
                 gatewayUrl("/api/v1/auth/login"),
-                Map.of("email", ADMIN_EMAIL, "password", ADMIN_PASSWORD),
+                Map.of("email", email, "password", password),
                 null,
                 Map.of()
         );
         if (res.status() != 200) {
-            throw new IllegalStateException("Admin login failed: " + res.status() + " " + res.rawBody());
+            throw new IllegalStateException("Login failed for " + email + ": " + res.status() + " " + res.rawBody());
         }
         return res.json().get("accessToken").asText();
     }

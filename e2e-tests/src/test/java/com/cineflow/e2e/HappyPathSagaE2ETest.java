@@ -78,11 +78,10 @@ class HappyPathSagaE2ETest extends AbstractE2ETest {
             selectedSeatIds.add(seat.get("seatId").asLong());
         }
 
-        AuthSession customer = registerCustomer(
-                "e2e-customer-" + UUID.randomUUID() + "@cineflow.local",
-                "Customer123!",
-                "E2E Customer"
-        );
+        String customerEmail = "e2e-customer-" + UUID.randomUUID() + "@cineflow.local";
+        AuthSession registered = registerCustomer(customerEmail, "Customer123!", "E2E Customer");
+        String customerToken = login(customerEmail, "Customer123!");
+        AuthSession customer = new AuthSession(registered.userId(), customerToken);
 
         HttpResult bookingRes = postJson(
                 gatewayUrl("/api/v1/bookings"),
@@ -93,13 +92,15 @@ class HappyPathSagaE2ETest extends AbstractE2ETest {
         assertThat(bookingRes.status()).isEqualTo(201);
         UUID bookingId = UUID.fromString(bookingRes.json().get("bookingId").asText());
         assertThat(bookingRes.json().get("status").asText()).isEqualTo("PENDING");
+        assertThat(OffsetDateTime.parse(bookingRes.json().get("expiresAt").asText()))
+                .isAfter(OffsetDateTime.now().plusMinutes(9));
         assertThat(new BigDecimal(bookingRes.json().get("totalAmount").asText()))
                 .isEqualByComparingTo("240000.00");
 
-        HttpResult lockedSeatsRes = getJson(gatewayUrl("/api/v1/showtimes/" + showtimeId + "/seats"), null);
-        assertThat(lockedSeatsRes.status()).isEqualTo(200);
+        HttpResult heldSeatsRes = getJson(gatewayUrl("/api/v1/showtimes/" + showtimeId + "/seats"), null);
+        assertThat(heldSeatsRes.status()).isEqualTo(200);
         for (Long seatId : selectedSeatIds) {
-            assertThat(seatStatus(lockedSeatsRes.json(), seatId)).isEqualTo("LOCKED");
+            assertThat(seatStatus(heldSeatsRes.json(), seatId)).isEqualTo("LOCKED");
         }
 
         String idempotencyKey = UUID.randomUUID().toString();
