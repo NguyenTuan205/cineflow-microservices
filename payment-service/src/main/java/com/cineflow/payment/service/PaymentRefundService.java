@@ -1,5 +1,6 @@
 package com.cineflow.payment.service;
 
+import com.cineflow.common.event.NonRetryableEventException;
 import com.cineflow.common.event.PaymentRefundRequestedEvent;
 import com.cineflow.common.event.PaymentRefundedEvent;
 import com.cineflow.payment.entity.OutboxEvent;
@@ -34,8 +35,7 @@ public class PaymentRefundService {
     @Transactional
     public boolean processRefund(PaymentRefundRequestedEvent event) {
         if (event.paymentId() == null) {
-            log.warn("Ignoring payment.refund_requested with null paymentId eventId={}", event.eventId());
-            return false;
+            throw new NonRetryableEventException("Incomplete payment.refund_requested payload: missing paymentId");
         }
 
         Optional<Payment> optionalPayment = paymentRepository.findByIdForUpdate(event.paymentId());

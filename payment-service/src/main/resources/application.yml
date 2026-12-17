@@ -42,3 +42,9 @@ payment:
       poll-interval: ${PAYMENT_OUTBOX_RELAY_POLL_INTERVAL:1s}
       batch-size: ${PAYMENT_OUTBOX_RELAY_BATCH_SIZE:50}
       send-timeout: ${PAYMENT_OUTBOX_RELAY_SEND_TIMEOUT:5s}
+  kafka:
+    retry:
+      max-retries: 3
+      initial-interval: 1s
+      multiplier: 2.0
+      max-interval: 10s
