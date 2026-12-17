@@ -6,6 +6,7 @@ import com.cineflow.booking.entity.BookingStatus;
 import com.cineflow.booking.repository.BookingRepository;
 import com.cineflow.common.event.BookingConfirmedEvent;
 import com.cineflow.common.event.BookingExpiredEvent;
+import com.cineflow.common.event.NonRetryableEventException;
 import com.cineflow.common.event.PaymentFailedEvent;
 import com.cineflow.common.event.PaymentRefundRequestedEvent;
 import com.cineflow.common.event.PaymentSucceededEvent;
@@ -38,9 +39,7 @@ public class BookingPaymentSagaService {
     @Transactional
     public void handlePaymentSucceeded(PaymentSucceededEvent event) {
         if (event.bookingId() == null) {
-            log.warn("Ignoring payment.succeeded with null bookingId eventId={} paymentId={}",
-                    event.eventId(), event.paymentId());
-            return;
+            throw new NonRetryableEventException("Incomplete payment.succeeded payload: missing bookingId");
         }
 
         Instant now = Instant.now();
@@ -84,6 +83,9 @@ public class BookingPaymentSagaService {
     }
 
     public void handlePaymentFailed(PaymentFailedEvent event) {
+        if (event.bookingId() == null) {
+            throw new NonRetryableEventException("Incomplete payment.failed payload: missing bookingId");
+        }
         // Per ADR-0004: keep Booking in PENDING so the customer can retry payment within the remaining Seat Hold window.
         log.info("Payment failed for bookingId={} paymentId={} userId={} reason={}; keeping booking PENDING",
                 event.bookingId(), event.paymentId(), event.userId(), event.failureReason());
