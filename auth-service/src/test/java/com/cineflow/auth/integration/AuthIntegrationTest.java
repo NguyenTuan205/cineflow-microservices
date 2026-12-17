@@ -30,21 +30,12 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void shouldRegisterCustomerIgnoreSuppliedRoleAndReturnValidJwt() {
-        Map<String, Object> payload = Map.of(
+        ResponseEntity<JsonNode> response = postAuth("/api/v1/auth/register", Map.of(
                 "email", "alice@example.com",
                 "password", "Password123!",
                 "fullName", "Alice Nguyen",
                 "role", "ADMIN"
-        );
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        ResponseEntity<JsonNode> response = restTemplate.postForEntity(
-                "/api/v1/auth/register",
-                new HttpEntity<>(payload, headers),
-                JsonNode.class
-        );
+        ));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode body = response.getBody();
@@ -64,8 +55,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
         String token = body.get("accessToken").asText();
         assertThat(token).isNotBlank();
 
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+        Claims claims = parseClaims(token);
         assertThat(claims.getSubject()).isEqualTo(String.valueOf(user.get("id").asLong()));
         assertThat(claims.get("email", String.class)).isEqualTo("alice@example.com");
         assertThat(claims.get("role", String.class)).isEqualTo("CUSTOMER");
@@ -75,31 +65,18 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void shouldReturnConflictApiErrorWhenEmailAlreadyRegistered() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        Map<String, Object> first = Map.of(
+        ResponseEntity<JsonNode> firstResponse = postAuth("/api/v1/auth/register", Map.of(
                 "email", "dup@example.com",
                 "password", "Password123!",
                 "fullName", "First User"
-        );
-        ResponseEntity<JsonNode> firstResponse = restTemplate.postForEntity(
-                "/api/v1/auth/register",
-                new HttpEntity<>(first, headers),
-                JsonNode.class
-        );
+        ));
         assertThat(firstResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        Map<String, Object> second = Map.of(
+        ResponseEntity<JsonNode> duplicateResponse = postAuth("/api/v1/auth/register", Map.of(
                 "email", "DUP@example.com",
                 "password", "Password123!",
                 "fullName", "Second User"
-        );
-        ResponseEntity<JsonNode> duplicateResponse = restTemplate.postForEntity(
-                "/api/v1/auth/register",
-                new HttpEntity<>(second, headers),
-                JsonNode.class
-        );
+        ));
 
         assertThat(duplicateResponse.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         JsonNode body = duplicateResponse.getBody();
@@ -113,19 +90,11 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void shouldReturnBadRequestApiErrorWhenRegisterPayloadInvalid() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        Map<String, Object> invalid = Map.of(
+        ResponseEntity<JsonNode> response = postAuth("/api/v1/auth/register", Map.of(
                 "email", "not-an-email",
                 "password", "short",
                 "fullName", ""
-        );
-        ResponseEntity<JsonNode> response = restTemplate.postForEntity(
-                "/api/v1/auth/register",
-                new HttpEntity<>(invalid, headers),
-                JsonNode.class
-        );
+        ));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         JsonNode body = response.getBody();
@@ -138,31 +107,18 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void shouldLoginWithValidCredentialsAndReturnValidJwt() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        Map<String, Object> registerPayload = Map.of(
+        ResponseEntity<JsonNode> registerResponse = postAuth("/api/v1/auth/register", Map.of(
                 "email", "login@example.com",
                 "password", "Password123!",
                 "fullName", "Login User"
-        );
-        ResponseEntity<JsonNode> registerResponse = restTemplate.postForEntity(
-                "/api/v1/auth/register",
-                new HttpEntity<>(registerPayload, headers),
-                JsonNode.class
-        );
+        ));
         assertThat(registerResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         long userId = registerResponse.getBody().get("user").get("id").asLong();
 
-        Map<String, Object> loginPayload = Map.of(
+        ResponseEntity<JsonNode> loginResponse = postAuth("/api/v1/auth/login", Map.of(
                 "email", "LOGIN@example.com",
                 "password", "Password123!"
-        );
-        ResponseEntity<JsonNode> loginResponse = restTemplate.postForEntity(
-                "/api/v1/auth/login",
-                new HttpEntity<>(loginPayload, headers),
-                JsonNode.class
-        );
+        ));
 
         assertThat(loginResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode body = loginResponse.getBody();
@@ -173,10 +129,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
         assertThat(body.get("user").get("email").asText()).isEqualTo("login@example.com");
         assertThat(body.get("user").get("role").asText()).isEqualTo("CUSTOMER");
 
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        Claims claims = Jwts.parser().verifyWith(key).build()
-                .parseSignedClaims(body.get("accessToken").asText())
-                .getPayload();
+        Claims claims = parseClaims(body.get("accessToken").asText());
         assertThat(claims.getSubject()).isEqualTo(String.valueOf(userId));
         assertThat(claims.get("email", String.class)).isEqualTo("login@example.com");
         assertThat(claims.get("role", String.class)).isEqualTo("CUSTOMER");
@@ -184,34 +137,39 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void shouldReturnUnauthorizedApiErrorWhenCredentialsAreInvalid() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        Map<String, Object> registerPayload = Map.of(
+        postAuth("/api/v1/auth/register", Map.of(
                 "email", "wrongpass@example.com",
                 "password", "Password123!",
                 "fullName", "Wrong Pass User"
-        );
-        restTemplate.postForEntity("/api/v1/auth/register", new HttpEntity<>(registerPayload, headers), JsonNode.class);
+        ));
 
-        ResponseEntity<JsonNode> wrongPasswordResponse = restTemplate.postForEntity(
-                "/api/v1/auth/login",
-                new HttpEntity<>(Map.of("email", "wrongpass@example.com", "password", "WrongPass999!"), headers),
-                JsonNode.class
-        );
+        ResponseEntity<JsonNode> wrongPasswordResponse = postAuth("/api/v1/auth/login", Map.of(
+                "email", "wrongpass@example.com",
+                "password", "WrongPass999!"
+        ));
         assertThat(wrongPasswordResponse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(wrongPasswordResponse.getBody().get("status").asInt()).isEqualTo(401);
         assertThat(wrongPasswordResponse.getBody().get("error").asText()).isEqualTo("Unauthorized");
         assertThat(wrongPasswordResponse.getBody().get("path").asText()).isEqualTo("/api/v1/auth/login");
 
-        ResponseEntity<JsonNode> unknownEmailResponse = restTemplate.postForEntity(
-                "/api/v1/auth/login",
-                new HttpEntity<>(Map.of("email", "missing@example.com", "password", "Password123!"), headers),
-                JsonNode.class
-        );
+        ResponseEntity<JsonNode> unknownEmailResponse = postAuth("/api/v1/auth/login", Map.of(
+                "email", "missing@example.com",
+                "password", "Password123!"
+        ));
         assertThat(unknownEmailResponse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(unknownEmailResponse.getBody().get("status").asInt()).isEqualTo(401);
         assertThat(unknownEmailResponse.getBody().get("message").asText())
                 .isEqualTo(wrongPasswordResponse.getBody().get("message").asText());
+    }
+
+    private ResponseEntity<JsonNode> postAuth(String path, Map<String, Object> payload) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return restTemplate.postForEntity(path, new HttpEntity<>(payload, headers), JsonNode.class);
+    }
+
+    private Claims parseClaims(String token) {
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
     }
 }
