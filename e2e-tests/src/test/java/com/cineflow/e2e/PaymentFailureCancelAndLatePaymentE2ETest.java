@@ -51,6 +51,7 @@ class PaymentFailureCancelAndLatePaymentE2ETest extends AbstractE2ETest {
             HttpResult bookingCheck = getJson(gatewayUrl("/api/v1/bookings/" + bookingId), customer.token());
             assertThat(bookingCheck.status()).isEqualTo(200);
             assertThat(bookingCheck.json().get("status").asText()).isEqualTo("PENDING");
+            assertSeatsStatus(showtime.showtimeId(), selectedSeats, "LOCKED");
         });
 
         HttpResult cancelRes = postJson(
@@ -62,13 +63,9 @@ class PaymentFailureCancelAndLatePaymentE2ETest extends AbstractE2ETest {
         assertThat(cancelRes.status()).isEqualTo(200);
         assertThat(cancelRes.json().get("status").asText()).isEqualTo("CANCELLED");
 
-        await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(250)).untilAsserted(() -> {
-            HttpResult seatsRes = getJson(gatewayUrl("/api/v1/showtimes/" + showtime.showtimeId() + "/seats"), null);
-            assertThat(seatsRes.status()).isEqualTo(200);
-            for (Long seatId : selectedSeats) {
-                assertThat(seatStatus(seatsRes.json(), seatId)).isEqualTo("AVAILABLE");
-            }
-        });
+        await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(250)).untilAsserted(() ->
+                assertSeatsStatus(showtime.showtimeId(), selectedSeats, "AVAILABLE")
+        );
 
         AuthSession nextCustomer = registerAndLoginCustomer("e2e-rebook");
         HttpResult rebookRes = postJson(
@@ -78,6 +75,58 @@ class PaymentFailureCancelAndLatePaymentE2ETest extends AbstractE2ETest {
                 Map.of()
         );
         assertThat(rebookRes.status()).isEqualTo(201);
+    }
+
+    @Test
+    void shouldConfirmBookingWhenRetryingSuccessPaymentAfterFailedPayment() {
+        String adminToken = loginAsAdmin();
+        ShowtimeSetup showtime = createShowtimeWithSeats(adminToken, new BigDecimal("95000.00"));
+        List<Long> selectedSeats = List.of(showtime.seatIds().get(0));
+
+        AuthSession customer = registerAndLoginCustomer("e2e-retry");
+
+        HttpResult bookingRes = postJson(
+                gatewayUrl("/api/v1/bookings"),
+                Map.of("showtimeId", showtime.showtimeId(), "seatIds", selectedSeats),
+                customer.token(),
+                Map.of()
+        );
+        assertThat(bookingRes.status()).isEqualTo(201);
+        UUID bookingId = UUID.fromString(bookingRes.json().get("bookingId").asText());
+
+        HttpResult failedPaymentRes = postJson(
+                gatewayUrl("/api/v1/payments"),
+                Map.of(
+                        "bookingId", bookingId.toString(),
+                        "amount", new BigDecimal("95000.00"),
+                        "simulateOutcome", "FAILED",
+                        "failureReason", "Card declined"
+                ),
+                customer.token(),
+                Map.of("Idempotency-Key", UUID.randomUUID().toString())
+        );
+        assertThat(failedPaymentRes.status()).isEqualTo(201);
+        assertThat(failedPaymentRes.json().get("status").asText()).isEqualTo("FAILED");
+
+        HttpResult retrySuccessRes = postJson(
+                gatewayUrl("/api/v1/payments"),
+                Map.of(
+                        "bookingId", bookingId.toString(),
+                        "amount", new BigDecimal("95000.00"),
+                        "simulateOutcome", "SUCCESS"
+                ),
+                customer.token(),
+                Map.of("Idempotency-Key", UUID.randomUUID().toString())
+        );
+        assertThat(retrySuccessRes.status()).isEqualTo(201);
+        assertThat(retrySuccessRes.json().get("status").asText()).isEqualTo("SUCCESS");
+
+        await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(250)).untilAsserted(() -> {
+            HttpResult bookingCheck = getJson(gatewayUrl("/api/v1/bookings/" + bookingId), customer.token());
+            assertThat(bookingCheck.status()).isEqualTo(200);
+            assertThat(bookingCheck.json().get("status").asText()).isEqualTo("CONFIRMED");
+            assertSeatsStatus(showtime.showtimeId(), selectedSeats, "BOOKED");
+        });
     }
 
     @Test
@@ -110,10 +159,7 @@ class PaymentFailureCancelAndLatePaymentE2ETest extends AbstractE2ETest {
             HttpResult bookingCheck = getJson(gatewayUrl("/api/v1/bookings/" + bookingId), customer.token());
             assertThat(bookingCheck.status()).isEqualTo(200);
             assertThat(bookingCheck.json().get("status").asText()).isEqualTo("EXPIRED");
-
-            HttpResult seatsRes = getJson(gatewayUrl("/api/v1/showtimes/" + showtime.showtimeId() + "/seats"), null);
-            assertThat(seatsRes.status()).isEqualTo(200);
-            assertThat(seatStatus(seatsRes.json(), selectedSeats.get(0))).isEqualTo("AVAILABLE");
+            assertSeatsStatus(showtime.showtimeId(), selectedSeats, "AVAILABLE");
         });
 
         HttpResult latePaymentRes = postJson(
@@ -137,10 +183,7 @@ class PaymentFailureCancelAndLatePaymentE2ETest extends AbstractE2ETest {
             HttpResult bookingCheck = getJson(gatewayUrl("/api/v1/bookings/" + bookingId), customer.token());
             assertThat(bookingCheck.status()).isEqualTo(200);
             assertThat(bookingCheck.json().get("status").asText()).isEqualTo("EXPIRED");
-
-            HttpResult seatsRes = getJson(gatewayUrl("/api/v1/showtimes/" + showtime.showtimeId() + "/seats"), null);
-            assertThat(seatsRes.status()).isEqualTo(200);
-            assertThat(seatStatus(seatsRes.json(), selectedSeats.get(0))).isEqualTo("AVAILABLE");
+            assertSeatsStatus(showtime.showtimeId(), selectedSeats, "AVAILABLE");
         });
     }
 }

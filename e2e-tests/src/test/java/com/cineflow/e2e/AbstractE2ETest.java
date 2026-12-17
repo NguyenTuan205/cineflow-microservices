@@ -387,6 +387,19 @@ public abstract class AbstractE2ETest {
         throw new AssertionError("Seat not found in response: " + seatId);
     }
 
+    protected static void assertSeatsStatus(long showtimeId, List<Long> seatIds, String expectedStatus) {
+        HttpResult seatsRes = getJson(gatewayUrl("/api/v1/showtimes/" + showtimeId + "/seats"), null);
+        if (seatsRes.status() != 200) {
+            throw new AssertionError("Expected 200 from seats endpoint, got " + seatsRes.status());
+        }
+        for (Long seatId : seatIds) {
+            String actual = seatStatus(seatsRes.json(), seatId);
+            if (!expectedStatus.equals(actual)) {
+                throw new AssertionError("Expected seat " + seatId + " to be " + expectedStatus + " but was " + actual);
+            }
+        }
+    }
+
     protected record HttpResult(int status, JsonNode json, String rawBody) {
     }
 
