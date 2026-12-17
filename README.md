@@ -66,7 +66,7 @@ cineflow-microservices/
 
 ### 1. Configure Environment Variables
 
-Copy `.env.example` to `.env` and set your credentials (all defaults match local development):
+Copy `.env.example` to `.env` and fill in your credentials:
 
 ```bash
 cp .env.example .env
@@ -172,7 +172,7 @@ All tests below were executed against real **PostgreSQL 16**, **Redis 7**, and *
 ### Running Tests Locally
 
 ```bash
-# Run the full 9-module test suite (requires Docker running; start Redis for api-gateway health check)
+# Run the full 8-module test suite (requires Docker running; start Redis for api-gateway health check)
 docker compose up -d redis --wait
 ./mvnw test
 
