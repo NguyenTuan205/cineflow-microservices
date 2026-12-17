@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+**/target
+.idea
+.vscode
+docs
+plan
+study-notes
+frontend
+e2e-tests/src
+*.md
