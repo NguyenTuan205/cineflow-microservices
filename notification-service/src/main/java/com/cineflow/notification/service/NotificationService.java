@@ -2,6 +2,7 @@ package com.cineflow.notification.service;
 
 import com.cineflow.common.event.BookingCancelledEvent;
 import com.cineflow.common.event.BookingConfirmedEvent;
+import com.cineflow.common.event.NonRetryableEventException;
 import com.cineflow.common.event.PaymentRefundedEvent;
 import com.cineflow.notification.dto.NotificationRecord;
 import com.cineflow.notification.dto.NotificationType;
@@ -24,8 +25,7 @@ public class NotificationService {
 
     public void handleBookingConfirmed(BookingConfirmedEvent event) {
         if (event.bookingId() == null) {
-            log.warn("Ignoring booking.confirmed with null bookingId eventId={}", event.eventId());
-            return;
+            throw new NonRetryableEventException("Incomplete booking.confirmed payload: missing bookingId");
         }
         String ticketCode = TICKET_PREFIX + event.bookingId();
         String seats = event.seatCodes() != null ? String.join(", ", event.seatCodes()) : "";
@@ -54,6 +54,9 @@ public class NotificationService {
     }
 
     public void handleBookingCancelled(BookingCancelledEvent event) {
+        if (event.bookingId() == null) {
+            throw new NonRetryableEventException("Incomplete booking.cancelled payload: missing bookingId");
+        }
         String message = String.format(
                 "Booking %s cancelled (reason: %s)",
                 event.bookingId(),
@@ -77,6 +80,9 @@ public class NotificationService {
     }
 
     public void handlePaymentRefunded(PaymentRefundedEvent event) {
+        if (event.bookingId() == null || event.paymentId() == null) {
+            throw new NonRetryableEventException("Incomplete payment.refunded payload: missing bookingId or paymentId");
+        }
         String message = String.format(
                 "Payment %s refunded (%s) for booking %s (reason: %s)",
                 event.paymentId(),
