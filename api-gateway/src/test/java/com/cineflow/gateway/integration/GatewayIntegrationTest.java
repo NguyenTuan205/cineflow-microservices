@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -73,69 +74,54 @@ class GatewayIntegrationTest {
 
     @Test
     void shouldForwardPublicRequestsAndStripSpoofedIdentityHeaders() {
-        webTestClient.post()
-                .uri("/api/v1/auth/login")
-                .header("X-User-Id", "999")
-                .header("X-User-Role", "ADMIN")
-                .exchange()
-                .expectStatus().isOk();
-
-        RecordedRequest authReq = LAST_REQUEST.get();
-        assertThat(authReq).isNotNull();
-        assertThat(authReq.path()).isEqualTo("/api/v1/auth/login");
-        assertThat(authReq.headers()).doesNotContainKey("X-User-Id");
-        assertThat(authReq.headers()).doesNotContainKey("X-User-Role");
-
-        webTestClient.get()
-                .uri("/api/v1/movies")
-                .header("X-User-Id", "888")
-                .exchange()
-                .expectStatus().isOk();
-
-        RecordedRequest showtimeReq = LAST_REQUEST.get();
-        assertThat(showtimeReq).isNotNull();
-        assertThat(showtimeReq.path()).isEqualTo("/api/v1/movies");
-        assertThat(showtimeReq.headers()).doesNotContainKey("X-User-Id");
+        assertPublicRequestStripsSpoofedHeaders(HttpMethod.POST, "/api/v1/auth/login");
+        assertPublicRequestStripsSpoofedHeaders(HttpMethod.GET, "/api/v1/movies");
     }
 
     @Test
     void shouldVerifyJwtAndInjectIdentityHeadersOnProtectedRoutes() {
         String token = signToken("42", "CUSTOMER", jwtSecret, Instant.now().plusSeconds(3600));
 
-        webTestClient.get()
-                .uri("/api/v1/auth/me")
+        assertProtectedRouteInjectsIdentity(HttpMethod.GET, "/api/v1/auth/me", token, "42", "CUSTOMER");
+        assertProtectedRouteInjectsIdentity(HttpMethod.POST, "/api/v1/bookings", token, "42", "CUSTOMER");
+        assertProtectedRouteInjectsIdentity(HttpMethod.POST, "/api/v1/payments", token, "42", "CUSTOMER");
+    }
+
+    private void assertPublicRequestStripsSpoofedHeaders(HttpMethod method, String path) {
+        webTestClient.method(method)
+                .uri(path)
+                .header("X-User-Id", "999")
+                .header("X-User-Role", "ADMIN")
+                .exchange()
+                .expectStatus().isOk();
+
+        RecordedRequest recorded = LAST_REQUEST.get();
+        assertThat(recorded).isNotNull();
+        assertThat(recorded.path()).isEqualTo(path);
+        assertThat(recorded.headers()).doesNotContainKey("X-User-Id");
+        assertThat(recorded.headers()).doesNotContainKey("X-User-Role");
+    }
+
+    private void assertProtectedRouteInjectsIdentity(
+            HttpMethod method,
+            String path,
+            String token,
+            String expectedUserId,
+            String expectedRole
+    ) {
+        webTestClient.method(method)
+                .uri(path)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("X-User-Id", "999")
                 .header("X-User-Role", "ADMIN")
                 .exchange()
                 .expectStatus().isOk();
 
-        RecordedRequest meReq = LAST_REQUEST.get();
-        assertThat(meReq.path()).isEqualTo("/api/v1/auth/me");
-        assertThat(meReq.headers().get("X-User-Id")).isEqualTo("42");
-        assertThat(meReq.headers().get("X-User-Role")).isEqualTo("CUSTOMER");
-
-        webTestClient.post()
-                .uri("/api/v1/bookings")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .exchange()
-                .expectStatus().isOk();
-
-        RecordedRequest bookingReq = LAST_REQUEST.get();
-        assertThat(bookingReq.path()).isEqualTo("/api/v1/bookings");
-        assertThat(bookingReq.headers().get("X-User-Id")).isEqualTo("42");
-        assertThat(bookingReq.headers().get("X-User-Role")).isEqualTo("CUSTOMER");
-
-        webTestClient.post()
-                .uri("/api/v1/payments")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .exchange()
-                .expectStatus().isOk();
-
-        RecordedRequest paymentReq = LAST_REQUEST.get();
-        assertThat(paymentReq.path()).isEqualTo("/api/v1/payments");
-        assertThat(paymentReq.headers().get("X-User-Id")).isEqualTo("42");
-        assertThat(paymentReq.headers().get("X-User-Role")).isEqualTo("CUSTOMER");
+        RecordedRequest recorded = LAST_REQUEST.get();
+        assertThat(recorded).isNotNull();
+        assertThat(recorded.path()).isEqualTo(path);
+        assertThat(recorded.headers().get("X-User-Id")).isEqualTo(expectedUserId);
+        assertThat(recorded.headers().get("X-User-Role")).isEqualTo(expectedRole);
     }
 
     @Test
