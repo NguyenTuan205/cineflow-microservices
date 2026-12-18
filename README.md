@@ -111,11 +111,11 @@ docker compose up -d postgres redis kafka zipkin --wait
 
 ## End-to-End API Walkthrough
 
-All public requests go through `API Gateway` (`http://localhost:8080`):
+All public requests go through `API Gateway` (`http://localhost:8086`):
 
 1. **Login as Seeded `ADMIN` `User`:**
    ```bash
-   curl -s -X POST http://localhost:8080/api/v1/auth/login \
+   curl -s -X POST http://localhost:8086/api/v1/auth/login \
      -H "Content-Type: application/json" \
      -d '{"email":"admin@cineflow.local","password":"<your_admin_password>"}'
    ```
@@ -130,14 +130,14 @@ All public requests go through `API Gateway` (`http://localhost:8080`):
    - `POST /api/v1/auth/login`
 4. **Create `Booking` (10-minute `Seat Hold`):**
    ```bash
-   curl -s -X POST http://localhost:8080/api/v1/bookings \
+   curl -s -X POST http://localhost:8086/api/v1/bookings \
      -H "Authorization: Bearer <customer_jwt>" \
      -H "Content-Type: application/json" \
      -d '{"showtimeId":1,"seatIds":[1,2]}'
    ```
 5. **Submit Idempotent `Payment`:**
    ```bash
-   curl -s -X POST http://localhost:8080/api/v1/payments \
+   curl -s -X POST http://localhost:8086/api/v1/payments \
      -H "Authorization: Bearer <customer_jwt>" \
      -H "Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000" \
      -H "Content-Type: application/json" \
