@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -31,8 +32,12 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "management.zipkin.tracing.export.enabled=false"
+)
 @AutoConfigureWebTestClient
+@AutoConfigureObservability
 class GatewayIntegrationTest {
 
     private static HttpServer downstreamServer;
@@ -201,6 +206,18 @@ class GatewayIntegrationTest {
         String downstreamTraceparent = recorded.headers().get("traceparent");
         assertThat(downstreamTraceparent).isNotNull();
         assertThat(downstreamTraceparent).startsWith("00-" + incomingTraceId + "-");
+        assertThat(downstreamTraceparent).isNotEqualTo(incomingTraceparent);
+
+        LAST_REQUEST.set(null);
+        webTestClient.get()
+                .uri("/api/v1/movies")
+                .exchange()
+                .expectStatus().isOk();
+
+        RecordedRequest generated = LAST_REQUEST.get();
+        assertThat(generated).isNotNull();
+        assertThat(generated.headers().get("traceparent"))
+                .matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$");
     }
 
     @Test
