@@ -186,6 +186,24 @@ class GatewayIntegrationTest {
     }
 
     @Test
+    void shouldPropagateW3cTraceparentDownstreamWithSameTraceId() {
+        String incomingTraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        String incomingTraceparent = "00-" + incomingTraceId + "-00f067aa0ba902b7-01";
+
+        webTestClient.get()
+                .uri("/api/v1/movies")
+                .header("traceparent", incomingTraceparent)
+                .exchange()
+                .expectStatus().isOk();
+
+        RecordedRequest recorded = LAST_REQUEST.get();
+        assertThat(recorded).isNotNull();
+        String downstreamTraceparent = recorded.headers().get("traceparent");
+        assertThat(downstreamTraceparent).isNotNull();
+        assertThat(downstreamTraceparent).startsWith("00-" + incomingTraceId + "-");
+    }
+
+    @Test
     void shouldReturnCorsHeadersOnPreflightOptionsRequest() {
         webTestClient.options()
                 .uri("http://localhost/api/v1/bookings")

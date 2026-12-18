@@ -48,9 +48,14 @@ frontend/.env.local
 
 # AI Agent local rules
 .agent/
-
+AGENTS.md
+GLOSSARY.md
+/docs
 # ChatPlan rules
 /plan
+
+# Personal study & interview notes
+/study-notes/
 
 # OS
 .DS_Store
