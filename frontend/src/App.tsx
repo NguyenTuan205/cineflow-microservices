@@ -8,6 +8,7 @@ import { configureApiHandlers } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 import { LoginPage } from './pages/LoginPage';
+import { MoviesPage } from './pages/MoviesPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 const DesignSystemPage = import.meta.env.DEV
@@ -41,16 +42,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/" element={<Navigate to="/movies" replace />} />
-        <Route
-          path="/movies"
-          element={
-            <PlaceholderPage
-              title="Movies"
-              phase="Phase B"
-              description="Browse movies and pick a Showtime to hold seats."
-            />
-          }
-        />
+        <Route path="/movies" element={<MoviesPage />} />
         <Route
           path="/showtimes/:showtimeId"
           element={

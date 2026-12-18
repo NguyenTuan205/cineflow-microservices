@@ -65,7 +65,14 @@ describe('AppShell, Navbar, and Routing', () => {
     resetApiHandlers();
   });
 
-  it('defaults to dark mode, redirects / to /movies, and shows guest Navbar controls', () => {
+  it('defaults to dark mode, redirects / to /movies, and shows guest Navbar controls', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
     renderApp(['/']);
 
     expect(document.documentElement).not.toHaveClass('light');
@@ -75,6 +82,7 @@ describe('AppShell, Navbar, and Routing', () => {
     expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'My Bookings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 
   it('shows customer links and supports Sign Out for CUSTOMER User', async () => {
@@ -83,12 +91,19 @@ describe('AppShell, Navbar, and Routing', () => {
       AUTH_STORAGE_KEY,
       JSON.stringify({ accessToken: 'customer-jwt', user: CUSTOMER_USER })
     );
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ ...CUSTOMER_USER, createdAt: '2026-12-01T00:00:00Z' }), {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return new Response(
+          JSON.stringify({ ...CUSTOMER_USER, createdAt: '2026-12-01T00:00:00Z' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify([]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      })
-    );
+      });
+    });
 
     renderApp(['/movies']);
 
@@ -97,7 +112,7 @@ describe('AppShell, Navbar, and Routing', () => {
     expect(screen.getByText('Alice Customer')).toBeInTheDocument();
     expect(screen.getByText('CUSTOMER')).toBeInTheDocument();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
     await user.click(screen.getByRole('button', { name: 'Sign Out' }));
     expect(screen.getByRole('link', { name: 'Sign In' })).toBeInTheDocument();
