@@ -25,6 +25,7 @@ public class PaymentOutboxRelayService {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final PaymentOutboxProperties properties;
+    private final OutboxTraceContextSupport outboxTraceContextSupport;
 
     @Transactional
     public int relayPendingEvents() {
@@ -40,8 +41,12 @@ public class PaymentOutboxRelayService {
             try {
                 String topic = SagaTopics.resolveTopic(event.getEventType());
                 String partitionKey = resolvePartitionKey(event);
-                kafkaTemplate.send(topic, partitionKey, event.getPayload())
-                        .get(timeoutMs, TimeUnit.MILLISECONDS);
+                outboxTraceContextSupport.runWithTraceparent(
+                        event.getTraceparent(),
+                        "payment.outbox.relay",
+                        () -> kafkaTemplate.send(topic, partitionKey, event.getPayload())
+                                .get(timeoutMs, TimeUnit.MILLISECONDS)
+                );
                 event.setStatus(OutboxStatus.SENT);
                 published++;
             } catch (InterruptedException ex) {

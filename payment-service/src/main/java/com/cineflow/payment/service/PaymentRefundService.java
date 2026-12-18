@@ -7,6 +7,7 @@ import com.cineflow.payment.entity.OutboxEvent;
 import com.cineflow.payment.entity.OutboxStatus;
 import com.cineflow.payment.entity.Payment;
 import com.cineflow.payment.entity.PaymentStatus;
+import com.cineflow.payment.messaging.OutboxTraceContextSupport;
 import com.cineflow.payment.repository.OutboxEventRepository;
 import com.cineflow.payment.repository.PaymentRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -30,6 +31,7 @@ public class PaymentRefundService {
 
     private final PaymentRepository paymentRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final OutboxTraceContextSupport outboxTraceContextSupport;
     private final ObjectMapper objectMapper;
 
     @Transactional
@@ -75,6 +77,7 @@ public class PaymentRefundService {
                 .eventType(EVENT_TYPE_PAYMENT_REFUNDED)
                 .payload(serializeEvent(refundedEvent))
                 .status(OutboxStatus.NEW)
+                .traceparent(outboxTraceContextSupport.captureCurrentTraceparent())
                 .createdAt(refundedAt)
                 .build();
         outboxEventRepository.save(outboxEvent);

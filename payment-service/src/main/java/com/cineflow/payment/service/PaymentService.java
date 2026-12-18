@@ -15,6 +15,7 @@ import com.cineflow.payment.exception.IdempotencyConflictException;
 import com.cineflow.payment.exception.InvalidPaymentRequestException;
 import com.cineflow.payment.exception.PaymentAccessDeniedException;
 import com.cineflow.payment.exception.ResourceNotFoundException;
+import com.cineflow.payment.messaging.OutboxTraceContextSupport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class PaymentService {
 
     private final PaymentPersistenceService paymentPersistenceService;
     private final PaymentRequestHashCalculator requestHashCalculator;
+    private final OutboxTraceContextSupport outboxTraceContextSupport;
     private final ObjectMapper objectMapper;
 
     public PaymentCreationResult createPayment(Long userId, String idempotencyKey, CreatePaymentRequest request) {
@@ -178,6 +180,7 @@ public class PaymentService {
                 .eventType(eventType)
                 .payload(serializeEvent(eventPayload, payment.getId()))
                 .status(OutboxStatus.NEW)
+                .traceparent(outboxTraceContextSupport.captureCurrentTraceparent())
                 .createdAt(occurredAt)
                 .build();
     }
