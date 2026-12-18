@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from 'react';
+import type { UserRole } from '../../lib/auth';
 
 export type BadgeVariant = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 
@@ -9,9 +10,7 @@ export type DomainStatus =
   | 'EXPIRED'
   | 'SUCCESS'
   | 'FAILED'
-  | 'REFUNDED'
-  | 'CUSTOMER'
-  | 'ADMIN';
+  | 'REFUNDED';
 
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
   neutral: 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]',
@@ -29,6 +28,9 @@ const DOMAIN_STATUS_VARIANT: Record<DomainStatus, BadgeVariant> = {
   FAILED: 'danger',
   EXPIRED: 'neutral',
   REFUNDED: 'neutral',
+};
+
+const ROLE_VARIANT: Record<UserRole, BadgeVariant> = {
   CUSTOMER: 'neutral',
   ADMIN: 'accent',
 };
@@ -56,6 +58,18 @@ export function StatusBadge({ status, ...rest }: StatusBadgeProps) {
   return (
     <Badge variant={DOMAIN_STATUS_VARIANT[status]} {...rest}>
       {status}
+    </Badge>
+  );
+}
+
+export interface RoleBadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
+  role: UserRole;
+}
+
+export function RoleBadge({ role, ...rest }: RoleBadgeProps) {
+  return (
+    <Badge variant={ROLE_VARIANT[role]} {...rest}>
+      {role}
     </Badge>
   );
 }

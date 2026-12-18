@@ -61,4 +61,15 @@ describe('CountdownTimer', () => {
     });
     expect(onExpire).toHaveBeenCalledTimes(1);
   });
+
+  it('handles unparseable expiresAt timestamps safely and fires onExpire at most once', () => {
+    const onExpire = vi.fn();
+    const { rerender } = render(<CountdownTimer expiresAt="not-a-date" onExpire={onExpire} />);
+
+    expect(screen.getByRole('timer')).toHaveTextContent('00:00');
+    expect(onExpire).toHaveBeenCalledTimes(1);
+
+    rerender(<CountdownTimer expiresAt="still-invalid" onExpire={onExpire} />);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+  });
 });

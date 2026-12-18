@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Badge, StatusBadge } from './Badge';
+import { Badge, RoleBadge, StatusBadge } from './Badge';
 import { Button } from './Button';
 import { Card } from './Card';
 import { Input } from './Input';
@@ -61,6 +61,69 @@ describe('Core UI primitives', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('Modal traps Tab focus inside dialog and restores focus on close', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <div>
+        <button type="button">Outside Trigger</button>
+        <Modal
+          open={false}
+          onClose={() => undefined}
+          title="Confirm Cancellation"
+          footer={<Button>Confirm</Button>}
+        >
+          <p>Release seats?</p>
+        </Modal>
+      </div>
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Outside Trigger' });
+    trigger.focus();
+    expect(trigger).toHaveFocus();
+
+    rerender(
+      <div>
+        <button type="button">Outside Trigger</button>
+        <Modal
+          open
+          onClose={() => undefined}
+          title="Confirm Cancellation"
+          footer={<Button>Confirm</Button>}
+        >
+          <p>Release seats?</p>
+        </Modal>
+      </div>
+    );
+
+    const closeBtn = screen.getByRole('button', { name: 'Close modal' });
+    const confirmBtn = screen.getByRole('button', { name: 'Confirm' });
+    expect(closeBtn).toHaveFocus();
+
+    await user.tab();
+    expect(confirmBtn).toHaveFocus();
+
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(confirmBtn).toHaveFocus();
+
+    rerender(
+      <div>
+        <button type="button">Outside Trigger</button>
+        <Modal
+          open={false}
+          onClose={() => undefined}
+          title="Confirm Cancellation"
+          footer={<Button>Confirm</Button>}
+        >
+          <p>Release seats?</p>
+        </Modal>
+      </div>
+    );
+    expect(trigger).toHaveFocus();
+  });
+
   it('Input associates label and error message accessibly', () => {
     render(<Input label="Email" error="Please enter a valid email." placeholder="you@cineflow.local" />);
 
@@ -77,7 +140,7 @@ describe('Core UI primitives', () => {
         <StatusBadge status="PENDING" />
         <StatusBadge status="FAILED" />
         <StatusBadge status="EXPIRED" />
-        <StatusBadge status="ADMIN" />
+        <RoleBadge role="ADMIN" />
         <Skeleton className="h-4 w-24" />
       </Card>
     );

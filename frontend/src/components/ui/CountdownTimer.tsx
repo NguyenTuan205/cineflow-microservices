@@ -12,11 +12,12 @@ export interface CountdownTimerProps {
 }
 
 function getTargetTimestamp(expiresAt: string | Date): number {
-  return expiresAt instanceof Date ? expiresAt.getTime() : Date.parse(expiresAt);
+  const parsed = expiresAt instanceof Date ? expiresAt.getTime() : Date.parse(expiresAt);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function computeRemainingSeconds(targetMs: number): number {
-  if (!Number.isFinite(targetMs)) {
+  if (targetMs <= 0) {
     return 0;
   }
   return Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
@@ -52,14 +53,18 @@ export function CountdownTimer({
   const expiredFiredForRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const initial = computeRemainingSeconds(targetMs);
-    setRemainingSeconds(initial);
-
-    if (initial <= 0) {
+    const fireExpireOnce = () => {
       if (expiredFiredForRef.current !== targetMs) {
         expiredFiredForRef.current = targetMs;
         onExpireRef.current?.();
       }
+    };
+
+    const initial = computeRemainingSeconds(targetMs);
+    setRemainingSeconds(initial);
+
+    if (initial <= 0) {
+      fireExpireOnce();
       return;
     }
 
@@ -69,10 +74,7 @@ export function CountdownTimer({
 
       if (next <= 0) {
         clearInterval(intervalId);
-        if (expiredFiredForRef.current !== targetMs) {
-          expiredFiredForRef.current = targetMs;
-          onExpireRef.current?.();
-        }
+        fireExpireOnce();
       }
     }, 1000);
 
