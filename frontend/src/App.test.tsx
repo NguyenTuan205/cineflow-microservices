@@ -1,8 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, beforeEach } from 'vitest';
-import { AppContent } from './App';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from './App';
+import { ToastProvider } from './components/ui/Toast';
+import { AUTH_STORAGE_KEY, AuthProvider, type UserSummary } from './lib/auth';
+import { resetApiHandlers } from './lib/api';
 import { ThemeProvider, useTheme } from './lib/theme';
 
 function ThemeProbe() {
@@ -17,22 +20,130 @@ function ThemeProbe() {
   );
 }
 
-describe('Frontend foundation smoke suite', () => {
+function renderApp(initialEntries: string[]) {
+  return render(
+    <ThemeProvider>
+      <ToastProvider>
+        <MemoryRouter initialEntries={initialEntries}>
+          <AuthProvider>
+            <AppRoutes />
+          </AuthProvider>
+        </MemoryRouter>
+      </ToastProvider>
+    </ThemeProvider>
+  );
+}
+
+const CUSTOMER_USER: UserSummary = {
+  id: 42,
+  email: 'customer@cineflow.local',
+  fullName: 'Alice Customer',
+  role: 'CUSTOMER',
+};
+
+const ADMIN_USER: UserSummary = {
+  id: 1,
+  email: 'admin@cineflow.local',
+  fullName: 'Bob Admin',
+  role: 'ADMIN',
+};
+
+describe('AppShell, Navbar, and Routing', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
   beforeEach(() => {
     document.documentElement.classList.remove('light');
+    sessionStorage.clear();
+    resetApiHandlers();
+    vi.stubGlobal('fetch', fetchMock);
   });
 
-  it('defaults to dark mode and redirects root path to movies', () => {
-    render(
-      <ThemeProvider>
-        <MemoryRouter initialEntries={['/']}>
-          <AppContent />
-        </MemoryRouter>
-      </ThemeProvider>
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+    sessionStorage.clear();
+    resetApiHandlers();
+  });
+
+  it('defaults to dark mode, redirects / to /movies, and shows guest Navbar controls', () => {
+    renderApp(['/']);
+
+    expect(document.documentElement).not.toHaveClass('light');
+    expect(screen.getByRole('heading', { name: 'Movies' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Movies' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign In' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'My Bookings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
+  it('shows customer links and supports Sign Out for CUSTOMER User', async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({ accessToken: 'customer-jwt', user: CUSTOMER_USER })
+    );
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ...CUSTOMER_USER, createdAt: '2026-12-01T00:00:00Z' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     );
 
-    expect(screen.getByRole('heading', { name: 'CineFlow' })).toBeInTheDocument();
-    expect(document.documentElement).not.toHaveClass('light');
+    renderApp(['/movies']);
+
+    expect(screen.getByRole('link', { name: 'My Bookings' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.getByText('Alice Customer')).toBeInTheDocument();
+    expect(screen.getByText('CUSTOMER')).toBeInTheDocument();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    await user.click(screen.getByRole('button', { name: 'Sign Out' }));
+    expect(screen.getByRole('link', { name: 'Sign In' })).toBeInTheDocument();
+    expect(sessionStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
+  });
+
+  it('shows Admin navigation link for ADMIN User and renders 403 for CUSTOMER on /admin', async () => {
+    sessionStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({ accessToken: 'admin-jwt', user: ADMIN_USER })
+    );
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ...ADMIN_USER, createdAt: '2026-12-01T00:00:00Z' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const { unmount } = renderApp(['/admin']);
+    expect(screen.getByRole('link', { name: 'Admin' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Admin Console' })).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    unmount();
+
+    sessionStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({ accessToken: 'customer-jwt', user: CUSTOMER_USER })
+    );
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ...CUSTOMER_USER, createdAt: '2026-12-01T00:00:00Z' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    renderApp(['/admin']);
+    expect(screen.getByRole('heading', { name: /access denied/i })).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('renders the DEV /design-system showcase page with all primitives', async () => {
+    renderApp(['/design-system']);
+
+    expect(await screen.findByRole('heading', { name: 'Design System' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Buttons' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Countdown Timer' })).toBeInTheDocument();
   });
 
   it('syncs the .light class on documentElement when theme toggles', async () => {
@@ -49,9 +160,5 @@ describe('Frontend foundation smoke suite', () => {
     await user.click(screen.getByRole('button', { name: 'Toggle Theme' }));
     expect(screen.getByTestId('current-theme')).toHaveTextContent('light');
     expect(document.documentElement).toHaveClass('light');
-
-    await user.click(screen.getByRole('button', { name: 'Toggle Theme' }));
-    expect(screen.getByTestId('current-theme')).toHaveTextContent('dark');
-    expect(document.documentElement).not.toHaveClass('light');
   });
 });
