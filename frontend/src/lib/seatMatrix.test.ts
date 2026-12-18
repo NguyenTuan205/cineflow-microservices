@@ -87,13 +87,24 @@ describe('buildSeatMatrix', () => {
     });
 
     const weirdSeats: ShowtimeSeatResponse[] = [
-      makeSeat({ id: 1, seatId: 101, seatCode: 'VIP-BOX' }),
-      makeSeat({ id: 2, seatId: 102, seatCode: '42' }),
+      makeSeat({ id: 1, seatId: 101, seatCode: 'A1' }),
+      makeSeat({ id: 2, seatId: 102, seatCode: 'VIP-BOX', row: 'A' }),
+      makeSeat({ id: 3, seatId: 103, seatCode: 'B1', number: 3 }),
+      makeSeat({ id: 4, seatId: 104, seatCode: '42' }),
     ];
 
     const matrix = buildSeatMatrix(weirdSeats, 95000);
-    expect(matrix.rows.length).toBeGreaterThan(0);
     const allSeats = matrix.rows.flatMap((r) => r.cells).filter((c) => c.kind === 'SEAT');
-    expect(allSeats).toHaveLength(2);
+    expect(allSeats).toHaveLength(4);
+    // VIP-BOX on row A must not overwrite A1
+    const rowA = matrix.rows.find((r) => r.row === 'A');
+    expect(rowA?.cells.filter((c) => c.kind === 'SEAT').map((c) => c.seatCode)).toEqual([
+      'A1',
+      'VIP-BOX',
+    ]);
+    // Partial number override on B1 -> col 3
+    const rowB = matrix.rows.find((r) => r.row === 'B');
+    const bSeat = rowB?.cells.find((c) => c.kind === 'SEAT');
+    expect(bSeat?.kind === 'SEAT' && bSeat.number).toBe(3);
   });
 });

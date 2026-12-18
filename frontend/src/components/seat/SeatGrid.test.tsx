@@ -37,21 +37,27 @@ describe('SeatGrid and SeatLegend', () => {
       name: /row a seat 1, standard, 90,000 vnd, selected/i,
     });
     expect(seatA1).toHaveAttribute('aria-pressed', 'true');
+    expect(seatA1).toHaveTextContent('1');
 
     const seatA2 = screen.getByRole('button', {
       name: /row a seat 2, standard, 90,000 vnd, held/i,
     });
     expect(seatA2).toHaveAttribute('aria-disabled', 'true');
+    expect(seatA2).toHaveTextContent('');
+    expect(seatA2.querySelector('svg')).toBeInTheDocument();
 
     const seatA4 = screen.getByRole('button', {
       name: /row a seat 4, standard, 90,000 vnd, booked/i,
     });
     expect(seatA4).toHaveAttribute('aria-disabled', 'true');
+    expect(seatA4).toHaveTextContent('');
+    expect(seatA4.querySelector('svg')).toBeInTheDocument();
 
     const seatB2 = screen.getByRole('button', {
       name: /row b seat 2, couple, 200,000 vnd, available/i,
     });
     expect(seatB2).toHaveAttribute('aria-pressed', 'false');
+    expect(seatB2).toHaveTextContent('2');
   });
 
   it('toggles AVAILABLE seats and shows toast when clicking LOCKED or BOOKED seats', async () => {

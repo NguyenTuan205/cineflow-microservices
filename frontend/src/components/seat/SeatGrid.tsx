@@ -20,9 +20,12 @@ const VISUAL_STATUS_LABEL: Record<VisualSeatState, string> = {
   BOOKED: 'booked',
 };
 
+const SINGLE_CELL_SIZE = 'h-11 w-11 lg:h-10 lg:w-10';
+const COUPLE_CELL_SIZE = 'h-11 w-[88px] lg:h-10 lg:w-[80px]';
+
 const SEAT_BOX_CLASSES: Record<VisualSeatState, string> = {
   AVAILABLE:
-    'bg-[var(--seat-available-bg)] border-[var(--seat-available-border)] text-[var(--seat-available-text)] hover:border-[var(--accent-primary)]',
+    'bg-[var(--seat-available-bg)] border-[var(--seat-available-border)] text-[var(--seat-available-text)]',
   SELECTED:
     'bg-[var(--seat-selected-bg)] border-[var(--seat-selected-border)] text-[var(--seat-selected-text)]',
   LOCKED:
@@ -166,7 +169,7 @@ export function SeatGrid({
                       <div
                         key={`gap-${cell.row}-${cell.column}`}
                         aria-hidden="true"
-                        className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
+                        className={`${SINGLE_CELL_SIZE} shrink-0`}
                       />
                     );
                   }
@@ -193,15 +196,15 @@ export function SeatGrid({
                       onClick={() => handleSeatClick(cell)}
                       onKeyDown={(e) => handleKeyDown(e, rowIndex, cell)}
                       className={`group flex shrink-0 items-center justify-center p-1 focus-visible:outline-none ${
-                        cell.colSpan === 2
-                          ? 'h-11 w-[88px] sm:h-10 sm:w-[80px]'
-                          : 'h-11 w-11 sm:h-10 sm:w-10'
+                        cell.colSpan === 2 ? COUPLE_CELL_SIZE : SINGLE_CELL_SIZE
                       } ${disabled ? 'cursor-not-allowed opacity-55' : isUnavailable ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                     >
                       <span
                         className={`flex h-full w-full items-center justify-center rounded-lg border font-mono text-xs font-medium transition-colors group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent-primary)] group-focus-visible:ring-offset-1 group-focus-visible:ring-offset-[var(--bg-canvas)] ${
                           SEAT_BOX_CLASSES[visualState]
-                        } ${cell.type === 'VIP' && visualState === 'AVAILABLE' ? 'border-dashed' : ''}`}
+                        } ${visualState === 'AVAILABLE' && !disabled ? 'hover:border-[var(--accent-primary)]' : ''} ${
+                          cell.type === 'VIP' && visualState === 'AVAILABLE' ? 'border-dashed' : ''
+                        }`}
                       >
                         {visualState === 'LOCKED' ? (
                           <Clock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
