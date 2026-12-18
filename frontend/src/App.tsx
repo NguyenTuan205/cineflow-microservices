@@ -10,6 +10,7 @@ import { ThemeProvider } from './lib/theme';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { LoginPage } from './pages/LoginPage';
 import { MoviesPage } from './pages/MoviesPage';
+import { MyBookingsPage } from './pages/MyBookingsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ShowtimeSeatPage } from './pages/ShowtimeSeatPage';
 
@@ -52,11 +53,7 @@ export function AppRoutes() {
           path="/bookings"
           element={
             <ProtectedRoute>
-              <PlaceholderPage
-                title="My Bookings"
-                phase="Phase B"
-                description="View your Booking history, resume PENDING payments, and inspect digital tickets."
-              />
+              <MyBookingsPage />
             </ProtectedRoute>
           }
         />

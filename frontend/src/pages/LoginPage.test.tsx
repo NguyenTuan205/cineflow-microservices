@@ -169,10 +169,11 @@ describe('LoginPage (/login & /register)', () => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent('/bookings');
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('http://localhost:8086/api/v1/auth/register');
-    expect(init?.body).toBe(
+    const registerCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).endsWith('/api/v1/auth/register')
+    );
+    expect(registerCall).toBeDefined();
+    expect(registerCall?.[1]?.body).toBe(
       JSON.stringify({
         fullName: 'New User',
         email: 'new@example.com',
