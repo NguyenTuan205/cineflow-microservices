@@ -120,11 +120,19 @@ export function MyBookingsPage() {
         message: 'Your Seat Hold has been released.',
       });
     } catch (err) {
-      if (err instanceof ApiClientError && err.status !== 401 && err.status !== 429) {
+      if (err instanceof ApiClientError) {
+        if (err.status !== 401 && err.status !== 429) {
+          showToast({
+            variant: 'error',
+            title: 'Could not cancel Booking',
+            message: err.message,
+          });
+        }
+      } else {
         showToast({
           variant: 'error',
           title: 'Could not cancel Booking',
-          message: err.message,
+          message: 'Unexpected error while cancelling your Booking.',
         });
       }
     } finally {
