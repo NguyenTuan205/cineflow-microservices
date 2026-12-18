@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiToastBridge, ToastProvider } from '../components/ui/Toast';
+import { ApiToastBridge } from '../App';
+import { ToastProvider } from '../components/ui/Toast';
 import {
   ApiClientError,
   apiRequest,
@@ -226,5 +227,49 @@ describe('api client', () => {
     expect(
       screen.getByText('Rate limit exceeded. Please try again later.')
     ).toBeInTheDocument();
+
+    // Empty/whitespace X-RateLimit-Remaining header must be treated as null, not 0
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(rateLimitBody, {
+        status: 429,
+        headers: { 'X-RateLimit-Remaining': '   ' },
+      })
+    );
+
+    await act(async () => {
+      await expect(apiRequest('/api/v1/bookings', { method: 'POST' })).rejects.toMatchObject({
+        status: 429,
+        rateLimitRemaining: null,
+      });
+    });
+  });
+
+  it('preserves other providers handlers when one configureApiHandlers cleanup runs', async () => {
+    const onRateLimited = vi.fn();
+    const onUnauthorized = vi.fn();
+
+    const cleanupToast = configureApiHandlers({ onRateLimited });
+    const cleanupAuth = configureApiHandlers({ onUnauthorized });
+
+    // Cleaning up the earlier registration must not wipe out the later auth handler
+    cleanupToast();
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          status: 401,
+          error: 'Unauthorized',
+          message: 'Expired',
+          path: '/api/v1/bookings',
+          timestamp: '2026-12-18T09:00:00Z',
+        },
+        { status: 401 }
+      )
+    );
+
+    await expect(apiRequest('/api/v1/bookings')).rejects.toBeInstanceOf(ApiClientError);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+
+    cleanupAuth();
   });
 });

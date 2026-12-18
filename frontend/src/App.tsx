@@ -1,6 +1,30 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { ApiToastBridge, ToastProvider } from './components/ui/Toast';
+import { ToastProvider, useToast } from './components/ui/Toast';
+import { configureApiHandlers } from './lib/api';
 import { ThemeProvider } from './lib/theme';
+
+export function ApiToastBridge() {
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    return configureApiHandlers({
+      onRateLimited: (error) => {
+        const quotaSuffix =
+          error.rateLimitRemaining !== null
+            ? ` (Remaining quota: ${error.rateLimitRemaining})`
+            : '';
+        showToast({
+          variant: 'warning',
+          title: 'Too many requests',
+          message: `${error.message}${quotaSuffix}`,
+        });
+      },
+    });
+  }, [showToast]);
+
+  return null;
+}
 
 export function AppContent() {
   return (

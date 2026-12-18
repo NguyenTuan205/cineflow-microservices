@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
-import { configureApiHandlers } from '../../lib/api';
 
 export type ToastVariant = 'success' | 'warning' | 'error' | 'info';
 
@@ -117,7 +116,7 @@ export function ToastProvider({ children, defaultDurationMs = 5000 }: ToastProvi
             <div
               key={toast.id}
               role={isAlert ? 'alert' : 'status'}
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-primary)] shadow-lg ${border}`}
+              className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-primary)] shadow-sm ${border}`}
             >
               <Icon
                 className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`}
@@ -152,26 +151,4 @@ export function useToast(): ToastContextValue {
     throw new Error('useToast must be used within a ToastProvider');
   }
   return ctx;
-}
-
-export function ApiToastBridge() {
-  const { showToast } = useToast();
-
-  useEffect(() => {
-    return configureApiHandlers({
-      onRateLimited: (error) => {
-        const quotaSuffix =
-          error.rateLimitRemaining !== null
-            ? ` (Remaining quota: ${error.rateLimitRemaining})`
-            : '';
-        showToast({
-          variant: 'warning',
-          title: 'Too many requests',
-          message: `${error.message}${quotaSuffix}`,
-        });
-      },
-    });
-  }, [showToast]);
-
-  return null;
 }

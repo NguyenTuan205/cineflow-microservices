@@ -44,10 +44,24 @@ const DEFAULT_API_BASE_URL = 'http://localhost:8086';
 let handlers: ApiHandlers = {};
 
 export function configureApiHandlers(nextHandlers: Partial<ApiHandlers>): () => void {
-  const prev = { ...handlers };
-  handlers = { ...handlers, ...nextHandlers };
+  const prevEntries: Partial<ApiHandlers> = {};
+  const keys = Object.keys(nextHandlers) as Array<keyof ApiHandlers>;
+
+  for (const key of keys) {
+    prevEntries[key] = handlers[key] as never;
+    handlers[key] = nextHandlers[key] as never;
+  }
+
   return () => {
-    handlers = prev;
+    for (const key of keys) {
+      if (handlers[key] === nextHandlers[key]) {
+        if (prevEntries[key] === undefined) {
+          delete handlers[key];
+        } else {
+          handlers[key] = prevEntries[key] as never;
+        }
+      }
+    }
   };
 }
 
@@ -69,7 +83,7 @@ export function createIdempotencyKey(): string {
 
 function parseRateLimitRemaining(headers: Headers): number | null {
   const raw = headers.get('X-RateLimit-Remaining');
-  if (raw === null) {
+  if (raw === null || raw.trim() === '') {
     return null;
   }
   const parsed = Number(raw);
