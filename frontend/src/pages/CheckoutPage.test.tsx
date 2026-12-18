@@ -245,13 +245,13 @@ describe('CheckoutPage (/bookings/:bookingId/pay)', () => {
     expect(submittedKeys[2]).not.toBe(submittedKeys[0]);
   });
 
-  it('disables Pay Now when Seat Hold expires and detects Late Payment Refunded via DEV demo trigger', async () => {
+  it('disables Pay Now when live CountdownTimer expires and detects Late Payment Refunded via DEV demo trigger', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
-    const expiredBooking = makeBooking({
+    const shortLivedBooking = makeBooking({
       status: 'PENDING',
-      expiresAt: new Date(Date.now() - 1000).toISOString(),
+      expiresAt: new Date(Date.now() + 2000).toISOString(),
     });
     const refundedPayment = makePayment({ paymentId: 'pay-late-1', status: 'REFUNDED' });
 
@@ -261,7 +261,7 @@ describe('CheckoutPage (/bookings/:bookingId/pay)', () => {
         return jsonResponse({ ...CUSTOMER_USER, createdAt: '2026-04-01T00:00:00Z' });
       }
       if (url.endsWith('/api/v1/bookings/booking-uuid-1')) {
-        return jsonResponse(expiredBooking);
+        return jsonResponse(shortLivedBooking);
       }
       if (url.endsWith('/api/v1/showtimes/10')) {
         return jsonResponse(SHOWTIME_10);
@@ -280,6 +280,15 @@ describe('CheckoutPage (/bookings/:bookingId/pay)', () => {
 
     renderCheckoutApp();
 
+    // Initially enabled while countdown is active
+    const payButton = await screen.findByRole('button', { name: /pay now/i });
+    expect(payButton).toBeEnabled();
+
+    // Advance past 2s -> CountdownTimer hits 00:00 and locks Pay Now
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+
     expect(await screen.findByText(/seat hold has expired/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /pay now/i })).toBeDisabled();
     expect(screen.getByRole('link', { name: /select seats again/i })).toHaveAttribute(
@@ -295,6 +304,52 @@ describe('CheckoutPage (/bookings/:bookingId/pay)', () => {
     });
 
     expect(await screen.findByText(/late payment refunded/i)).toBeInTheDocument();
+  });
+
+  it('shows manual Check Status fallback after 15s Saga polling timeout and resolves on click', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    let confirmNow = false;
+    const pendingBooking = makeBooking();
+    const confirmedBooking = makeBooking({ status: 'CONFIRMED' });
+    const successPayment = makePayment({ paymentId: 'pay-slow-1', status: 'SUCCESS' });
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ ...CUSTOMER_USER, createdAt: '2026-04-01T00:00:00Z' });
+      }
+      if (url.endsWith('/api/v1/bookings/booking-uuid-1')) {
+        return jsonResponse(confirmNow ? confirmedBooking : pendingBooking);
+      }
+      if (url.endsWith('/api/v1/showtimes/10')) {
+        return jsonResponse(SHOWTIME_10);
+      }
+      if (url.includes('/api/v1/payments?bookingId=booking-uuid-1')) {
+        return jsonResponse([]);
+      }
+      if (url.endsWith('/api/v1/payments') && init?.method === 'POST') {
+        return jsonResponse(successPayment, 201);
+      }
+      if (url.endsWith('/api/v1/payments/pay-slow-1')) {
+        return jsonResponse(successPayment);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderCheckoutApp();
+    await user.click(await screen.findByRole('button', { name: /pay now/i }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16000);
+    });
+
+    const checkButton = await screen.findByRole('button', { name: /check status/i });
+    confirmNow = true;
+    await user.click(checkButton);
+
+    expect(await screen.findByText(/booking confirmed/i)).toBeInTheDocument();
   });
 
   it('opens confirmation Modal before cancelling Booking and transitions UI to CANCELLED', async () => {

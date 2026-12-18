@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge, StatusBadge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
+import { Button, buttonClasses } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { CountdownTimer } from '../components/ui/CountdownTimer';
 import { Input } from '../components/ui/Input';
@@ -390,7 +390,7 @@ export function CheckoutPage() {
               </Button>
               <Link
                 to="/bookings"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] sm:min-h-8"
+                className={buttonClasses({ variant: 'secondary', size: 'sm' })}
               >
                 <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 My Bookings
@@ -466,7 +466,7 @@ export function CheckoutPage() {
           </div>
           <Link
             to="/bookings"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)] sm:min-h-9"
+            className={buttonClasses({ variant: 'primary', size: 'sm' })}
           >
             <Ticket className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             View Digital Ticket
@@ -491,7 +491,7 @@ export function CheckoutPage() {
           </div>
           <Link
             to={`/showtimes/${booking.showtimeId}`}
-            className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] sm:min-h-9"
+            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
           >
             Select Seats Again
           </Link>
@@ -515,7 +515,7 @@ export function CheckoutPage() {
             </Button>
             <Link
               to="/bookings"
-              className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] sm:min-h-8"
+              className={buttonClasses({ variant: 'secondary', size: 'sm' })}
             >
               My Bookings
             </Link>
@@ -535,7 +535,7 @@ export function CheckoutPage() {
           <div className="flex items-center gap-2">
             <Link
               to="/movies"
-              className="inline-flex min-h-11 items-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-medium text-white hover:bg-[var(--accent-hover)] sm:min-h-9"
+              className={buttonClasses({ variant: 'primary', size: 'sm' })}
             >
               Browse Movies
             </Link>
@@ -560,7 +560,7 @@ export function CheckoutPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to={`/showtimes/${booking.showtimeId}`}
-              className="inline-flex min-h-11 items-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-medium text-white hover:bg-[var(--accent-hover)] sm:min-h-9"
+              className={buttonClasses({ variant: 'primary', size: 'sm' })}
             >
               Select Seats Again
             </Link>
