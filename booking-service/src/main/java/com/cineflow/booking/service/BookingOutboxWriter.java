@@ -2,6 +2,7 @@ package com.cineflow.booking.service;
 
 import com.cineflow.booking.entity.OutboxEvent;
 import com.cineflow.booking.entity.OutboxStatus;
+import com.cineflow.booking.messaging.OutboxTraceContextSupport;
 import com.cineflow.booking.repository.OutboxEventRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,6 +19,7 @@ public class BookingOutboxWriter {
     private static final String AGGREGATE_TYPE_BOOKING = "BOOKING";
 
     private final OutboxEventRepository outboxEventRepository;
+    private final OutboxTraceContextSupport outboxTraceContextSupport;
     private final ObjectMapper objectMapper;
 
     public OutboxEvent record(UUID eventId, UUID bookingId, String eventType, Object eventPayload, Instant createdAt) {
@@ -28,6 +30,7 @@ public class BookingOutboxWriter {
                 .eventType(eventType)
                 .payload(serialize(eventPayload))
                 .status(OutboxStatus.NEW)
+                .traceparent(outboxTraceContextSupport.captureCurrentTraceparent())
                 .createdAt(createdAt)
                 .build();
         return outboxEventRepository.save(outboxEvent);

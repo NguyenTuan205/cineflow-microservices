@@ -6,14 +6,18 @@ import com.cineflow.booking.entity.BookingItem;
 import com.cineflow.booking.entity.BookingStatus;
 import com.cineflow.booking.entity.OutboxEvent;
 import com.cineflow.booking.entity.OutboxStatus;
+import com.cineflow.booking.messaging.OutboxTraceContextSupport;
 import com.cineflow.booking.repository.BookingItemRepository;
 import com.cineflow.booking.repository.BookingRepository;
 import com.cineflow.booking.repository.OutboxEventRepository;
 import com.cineflow.common.event.BookingExpiredEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,10 +40,22 @@ public class BookingExpiryService {
     private final BookingItemRepository bookingItemRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final BookingProperties bookingProperties;
+    private final OutboxTraceContextSupport outboxTraceContextSupport;
+    private final ObjectProvider<ObservationRegistry> observationRegistryProvider;
     private final ObjectMapper objectMapper;
 
     @Transactional
     public int expireOverdueBookings() {
+        ObservationRegistry registry = observationRegistryProvider.getIfAvailable();
+        if (registry == null) {
+            return expireOverdueBookingsInternal();
+        }
+        Integer expiredCount = Observation.createNotStarted("booking.expiry.sweep", registry)
+                .observe(this::expireOverdueBookingsInternal);
+        return expiredCount != null ? expiredCount : 0;
+    }
+
+    private int expireOverdueBookingsInternal() {
         Instant now = Instant.now();
         int batchSize = bookingProperties.expiry().batchSize();
 
@@ -79,6 +95,7 @@ public class BookingExpiryService {
                     .eventType(EVENT_TYPE_BOOKING_EXPIRED)
                     .payload(serializeEvent(eventPayload))
                     .status(OutboxStatus.NEW)
+                    .traceparent(outboxTraceContextSupport.captureCurrentTraceparent())
                     .build());
         }
 

@@ -48,6 +48,9 @@ public class OutboxEvent {
     @Builder.Default
     private OutboxStatus status = OutboxStatus.NEW;
 
+    @Column(name = "traceparent", length = 128)
+    private String traceparent;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
