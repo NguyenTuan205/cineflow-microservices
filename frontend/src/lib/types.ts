@@ -13,6 +13,30 @@ export interface ShowtimeSeatResponse {
   price?: number;
 }
 
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
+
+export interface BookingItemResponse {
+  showtimeSeatId: number;
+  seatCode: string;
+  price: number;
+}
+
+export interface BookingResponse {
+  bookingId: string;
+  showtimeId: number;
+  userId: number;
+  totalAmount: number;
+  status: BookingStatus;
+  expiresAt: string;
+  createdAt: string;
+  items: BookingItemResponse[];
+}
+
+export interface CreateBookingRequest {
+  showtimeId: number;
+  seatIds: number[];
+}
+
 export interface MovieResponse {
   id: number;
   title: string;

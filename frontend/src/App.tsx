@@ -10,6 +10,7 @@ import { ThemeProvider } from './lib/theme';
 import { LoginPage } from './pages/LoginPage';
 import { MoviesPage } from './pages/MoviesPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { ShowtimeSeatPage } from './pages/ShowtimeSeatPage';
 
 const DesignSystemPage = import.meta.env.DEV
   ? lazy(() => import('./pages/DesignSystemPage'))
@@ -43,16 +44,7 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route path="/" element={<Navigate to="/movies" replace />} />
         <Route path="/movies" element={<MoviesPage />} />
-        <Route
-          path="/showtimes/:showtimeId"
-          element={
-            <PlaceholderPage
-              title="Showtime Seat Selection"
-              phase="Phase B"
-              description="Dynamic Showtime Seat map and 10-minute Seat Hold flow."
-            />
-          }
-        />
+        <Route path="/showtimes/:showtimeId" element={<ShowtimeSeatPage />} />
         <Route path="/login" element={<LoginPage mode="login" />} />
         <Route path="/register" element={<LoginPage mode="register" />} />
         <Route
