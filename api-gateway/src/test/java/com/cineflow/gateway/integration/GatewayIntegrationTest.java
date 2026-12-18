@@ -236,6 +236,23 @@ class GatewayIntegrationTest {
                         assertThat(headers).contains("Authorization", "Content-Type", "Idempotency-Key"));
     }
 
+    @Test
+    void shouldExposeRateLimitHeadersOnCrossOriginRequest() {
+        webTestClient.get()
+                .uri("http://localhost/api/v1/movies")
+                .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173")
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true")
+                .expectHeader().value(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, exposed ->
+                        assertThat(exposed).contains(
+                                "X-RateLimit-Remaining",
+                                "X-RateLimit-Replenish-Rate",
+                                "X-RateLimit-Burst-Capacity"
+                        ));
+    }
+
     private void assertForbiddenApiError(HttpMethod method, String path, String token) {
         assertApiError(method, path, token != null ? "Bearer " + token : null, HttpStatus.FORBIDDEN);
     }
