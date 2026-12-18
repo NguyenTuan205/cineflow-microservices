@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ApiToastBridge, ToastProvider } from './components/ui/Toast';
 import { ThemeProvider } from './lib/theme';
 
 export function AppContent() {
@@ -25,9 +26,12 @@ export function AppContent() {
 export default function App() {
   return (
     <ThemeProvider>
-      <BrowserRouter>
-        <AppContent />
-      </BrowserRouter>
+      <ToastProvider>
+        <ApiToastBridge />
+        <BrowserRouter>
+          <AppContent />
+        </BrowserRouter>
+      </ToastProvider>
     </ThemeProvider>
   );
 }
