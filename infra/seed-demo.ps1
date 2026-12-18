@@ -81,10 +81,12 @@ $seedMovies = @(
 )
 
 Write-Host "2. Seeding $($seedMovies.Count) movies ..." -ForegroundColor Cyan
-$existingMovies = @(Invoke-Api -Method "GET" -Path "/api/v1/movies")
+$existingMovies = Invoke-Api -Method "GET" -Path "/api/v1/movies"
 $moviesByTitle = @{}
-foreach ($m in $existingMovies) {
-    $moviesByTitle[$m.title] = $m
+foreach ($m in @($existingMovies)) {
+    if ($null -ne $m -and -not [string]::IsNullOrWhiteSpace($m.title)) {
+        $moviesByTitle[$m.title] = $m
+    }
 }
 
 $createdMovies = 0
@@ -111,10 +113,12 @@ $seedTheaters = @(
 $roomNames = @("Room 1", "Room 2", "Room 3")
 
 Write-Host "3. Seeding theaters and screen rooms ..." -ForegroundColor Cyan
-$existingTheaters = @(Invoke-Api -Method "GET" -Path "/api/v1/theaters")
+$existingTheaters = Invoke-Api -Method "GET" -Path "/api/v1/theaters"
 $theatersByName = @{}
-foreach ($t in $existingTheaters) {
-    $theatersByName[$t.name] = $t
+foreach ($t in @($existingTheaters)) {
+    if ($null -ne $t -and -not [string]::IsNullOrWhiteSpace($t.name)) {
+        $theatersByName[$t.name] = $t
+    }
 }
 
 $allRooms = @()
@@ -131,10 +135,12 @@ foreach ($theaterDef in $seedTheaters) {
         Start-Sleep -Milliseconds 40
     }
 
-    $existingRooms = @(Invoke-Api -Method "GET" -Path "/api/v1/theaters/$($theater.id)/rooms")
+    $existingRooms = Invoke-Api -Method "GET" -Path "/api/v1/theaters/$($theater.id)/rooms"
     $roomsByName = @{}
-    foreach ($r in $existingRooms) {
-        $roomsByName[$r.name] = $r
+    foreach ($r in @($existingRooms)) {
+        if ($null -ne $r -and -not [string]::IsNullOrWhiteSpace($r.name)) {
+            $roomsByName[$r.name] = $r
+        }
     }
 
     foreach ($roomName in $roomNames) {
@@ -152,12 +158,14 @@ Write-Host "   Theaters ready: $($seedTheaters.Count) ($createdTheaters new). Sc
 
 # 4. Seed non-overlapping showtimes across the next 5 days for all 20 movies
 Write-Host "4. Seeding upcoming showtimes across 5 days ..." -ForegroundColor Cyan
-$existingShowtimes = @(Invoke-Api -Method "GET" -Path "/api/v1/showtimes")
+$existingShowtimes = Invoke-Api -Method "GET" -Path "/api/v1/showtimes"
 $existingKeys = @{}
-foreach ($st in $existingShowtimes) {
-    $parsedStart = [DateTimeOffset]::Parse($st.startTime).ToOffset([TimeSpan]::FromHours(7))
-    $key = "$($st.roomId)|$($parsedStart.ToString('yyyy-MM-ddTHH:mm'))"
-    $existingKeys[$key] = $true
+foreach ($st in @($existingShowtimes)) {
+    if ($null -ne $st -and -not [string]::IsNullOrWhiteSpace($st.startTime)) {
+        $parsedStart = [DateTimeOffset]::Parse($st.startTime).ToOffset([TimeSpan]::FromHours(7))
+        $key = "$($st.roomId)|$($parsedStart.ToString('yyyy-MM-ddTHH:mm'))"
+        $existingKeys[$key] = $true
+    }
 }
 
 $timeSlots = @(
