@@ -73,6 +73,8 @@ Key variables in `.env`:
 - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (required by PostgreSQL container)
 - `JWT_SECRET`, `JWT_EXPIRATION_SECONDS`
 - `ADMIN_SEED_ENABLED`, `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, `ADMIN_SEED_FULL_NAME`
+- `GATEWAY_PORT` (default `8086`), `RATE_LIMIT_<AUTH|SHOWTIME|BOOKING|PAYMENT>_<REPLENISH_RATE|BURST_CAPACITY>`, `RATE_LIMIT_REDIS_TIMEOUT` (API Gateway Redis token-bucket rate limiter)
+- `TRACING_SAMPLING_PROBABILITY` (default `1.0` for local/demo Zipkin tracing)
 
 ### 2. Start the Full Stack
 
@@ -82,11 +84,20 @@ docker compose up -d --build --wait
 
 This builds multi-stage Docker images for all 6 microservices and starts the full 10-container stack (`postgres`, `redis`, `kafka`, `zipkin`, `auth-service`, `showtime-service`, `booking-service`, `payment-service`, `notification-service`, and `api-gateway`).
 
-- **API Gateway:** `http://localhost:8080` (configurable via `GATEWAY_PORT`, e.g., `GATEWAY_PORT=18080`)
+- **API Gateway:** `http://localhost:8086` (configurable via `GATEWAY_PORT`, e.g., `GATEWAY_PORT=18080`)
 - **PostgreSQL (host port):** `localhost:5434` (`auth_db`, `showtime_db`, `booking_db`, `payment_db`)
 - **Redis:** `localhost:6379`
 - **Kafka (host listener):** `localhost:9092` (containers communicate internally via `kafka:29092`)
 - **Zipkin UI:** `http://localhost:9411`
+
+### Inspecting End-to-End Saga Traces in Zipkin
+
+All six services run Micrometer Tracing (Brave) with W3C `traceparent` propagation across HTTP, OpenFeign, Spring Kafka, and PostgreSQL Transactional Outbox relays (`booking_db.outbox_events` and `payment_db.outbox_events`):
+
+1. Run a Booking + Payment walkthrough against `API Gateway`, then open **`http://localhost:9411`**.
+2. Click **Run Query** (or filter by `serviceName=api-gateway` or `serviceName=payment-service`).
+3. Open a Payment trace to inspect a single `traceId` spanning `api-gateway -> payment-service -> payment.outbox.relay -> kafka -> booking-service -> booking.outbox.relay -> showtime-service / notification-service`.
+4. Console logs across all six containers print `[serviceName,traceId,spanId]` so you can grep any `traceId` across Docker logs.
 
 ### Local IDE Development (Infrastructure Only)
 
@@ -142,18 +153,18 @@ All public requests go through `API Gateway` (`http://localhost:8080`):
 
 All tests below were executed against real **PostgreSQL 16**, **Redis 7**, and **Apache Kafka** containers via **Testcontainers** (`./mvnw test -o` with local Redis running for `api-gateway` health check):
 
-### Full Maven Reactor Suite (`142` tests, `0` failures, `0` errors, `0` skipped — `03:10 min`)
+### Full Maven Reactor Suite (`152` tests, `0` failures, `0` errors, `0` skipped — `03:46 min`)
 
 | Module | Tests Run | Passed | Time | Scope |
 | :--- | :---: | :---: | :---: | :--- |
-| `common-events` | 36 | 36 | 1.732 s | Event serialization, topic & DLT naming |
-| `api-gateway` | 7 | 7 | 8.439 s | JWT verification, RBAC, `/internal/**` block, CORS |
-| `auth-service` | 9 | 9 | 12.722 s | Registration, login, admin seed, `/auth/me` |
-| `showtime-service` | 20 | 20 | 30.426 s | Catalog CRUD, `@Version` holds, Redis cache, Kafka DLQ |
-| `booking-service` | 38 | 38 | 47.912 s | MultiLock concurrency, fail-open, expiry, anti-hoarding, Outbox, DLT |
-| `payment-service` | 19 | 19 | 29.846 s | `Idempotency-Key` concurrency, Outbox, refunds, DLT |
-| `notification-service` | 6 | 6 | 19.183 s | Ticket/cancellation/refund consumers & DLT |
-| `e2e-tests` | 7 | 7 | 40.153 s | Full 6-service in-JVM E2E suite through `API Gateway` |
+| `common-events` | 36 | 36 | 2.140 s | Event serialization, topic & DLT naming |
+| `api-gateway` | 11 | 11 | 18.193 s | JWT verification, RBAC, `/internal/**` block, CORS, Redis rate limiter (`429`/fail-open), W3C `traceparent` |
+| `auth-service` | 9 | 9 | 13.843 s | Registration, login, admin seed, `/auth/me` |
+| `showtime-service` | 20 | 20 | 34.805 s | Catalog CRUD, `@Version` holds, Redis cache, Kafka DLQ |
+| `booking-service` | 40 | 40 | 50.307 s | MultiLock concurrency, fail-open, expiry + Observation, anti-hoarding, Outbox `traceparent`, DLT |
+| `payment-service` | 21 | 21 | 34.797 s | `Idempotency-Key` concurrency, Outbox `traceparent`, refunds, DLT |
+| `notification-service` | 6 | 6 | 22.120 s | Ticket/cancellation/refund consumers & DLT |
+| `e2e-tests` | 9 | 9 | 49.457 s | Full 6-service in-JVM E2E suite (Saga, concurrency, rate limiting `429`, end-to-end `traceId`) |
 
 ### Key Concurrency & E2E Benchmarks (Measured)
 

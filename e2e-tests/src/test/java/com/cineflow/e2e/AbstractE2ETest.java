@@ -132,7 +132,9 @@ public abstract class AbstractE2ETest {
                         "AUTH_SERVICE_URL", "http://localhost:" + AUTH_PORT,
                         "SHOWTIME_SERVICE_URL", "http://localhost:" + SHOWTIME_PORT,
                         "BOOKING_SERVICE_URL", "http://localhost:" + BOOKING_PORT,
-                        "PAYMENT_SERVICE_URL", "http://localhost:" + PAYMENT_PORT
+                        "PAYMENT_SERVICE_URL", "http://localhost:" + PAYMENT_PORT,
+                        "RATE_LIMIT_AUTH_REPLENISH_RATE", "200",
+                        "RATE_LIMIT_AUTH_BURST_CAPACITY", "200"
                 ));
         GATEWAY_PORT = portOf(GATEWAY_CTX);
 
@@ -174,6 +176,7 @@ public abstract class AbstractE2ETest {
         props.put("spring.kafka.bootstrap-servers", bootstrapServers);
 
         props.put("JWT_SECRET", JWT_SECRET);
+        props.put("management.zipkin.tracing.export.enabled", "false");
 
         Path migrationDir = resolveOptionalRepoPath(serviceDir + "/src/main/resources/db/migration");
         if (migrationDir != null) {
@@ -257,7 +260,9 @@ public abstract class AbstractE2ETest {
         }
         return spec.exchange((req, res) -> {
             String rawBody = new String(res.getBody().readAllBytes());
-            return new HttpResult(res.getStatusCode().value(), parseJsonQuietly(rawBody), rawBody);
+            HttpHeaders responseHeaders = new HttpHeaders();
+            responseHeaders.putAll(res.getHeaders());
+            return new HttpResult(res.getStatusCode().value(), parseJsonQuietly(rawBody), rawBody, responseHeaders);
         });
     }
 
@@ -400,7 +405,7 @@ public abstract class AbstractE2ETest {
         }
     }
 
-    protected record HttpResult(int status, JsonNode json, String rawBody) {
+    protected record HttpResult(int status, JsonNode json, String rawBody, HttpHeaders headers) {
     }
 
     protected record AuthSession(long userId, String token) {
