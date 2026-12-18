@@ -3,12 +3,16 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  Calendar,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BookingSummaryPanel } from '../components/seat/BookingSummaryPanel';
+import {
+  BookingSummaryPanel,
+  SelectedSeatsList,
+} from '../components/seat/BookingSummaryPanel';
 import { MobileCheckoutBar } from '../components/seat/MobileCheckoutBar';
 import { SeatGrid } from '../components/seat/SeatGrid';
 import { SeatLegend } from '../components/seat/SeatLegend';
@@ -23,6 +27,7 @@ import { buildSeatMatrix, type SeatCell } from '../lib/seatMatrix';
 import type {
   BookingResponse,
   CreateBookingRequest,
+  MovieResponse,
   ShowtimeResponse,
   ShowtimeSeatResponse,
 } from '../lib/types';
@@ -30,7 +35,7 @@ import type {
 const MAX_SEATS = 8;
 const POLL_INTERVAL_MS = 5000;
 
-function draftStorageKey(showtimeId: number): string {
+export function draftStorageKey(showtimeId: number): string {
   return `cineflow.seat-draft.${showtimeId}`;
 }
 
@@ -92,6 +97,7 @@ export function ShowtimeSeatPage() {
   const navigate = useNavigate();
 
   const [showtime, setShowtime] = useState<ShowtimeResponse | null>(null);
+  const [movie, setMovie] = useState<MovieResponse | null>(null);
   const [siblingShowtimes, setSiblingShowtimes] = useState<ShowtimeResponse[]>([]);
   const [seats, setSeats] = useState<ShowtimeSeatResponse[]>([]);
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
@@ -112,6 +118,11 @@ export function ShowtimeSeatPage() {
 
   const selectedSeatIdsRef = useRef<number[]>(selectedSeatIds);
   selectedSeatIdsRef.current = selectedSeatIds;
+
+  const activeShowtimeIdRef = useRef<number>(parsedShowtimeId);
+  activeShowtimeIdRef.current = parsedShowtimeId;
+
+  const refreshAbortRef = useRef<AbortController | null>(null);
 
   const applySeatUpdate = useCallback(
     (nextSeats: ShowtimeSeatResponse[], notifyRemoved: boolean) => {
@@ -158,8 +169,11 @@ export function ShowtimeSeatPage() {
     [showToast]
   );
 
-  // Initial load for a showtimeId (clears selected seats on showtime switch)
+  // Initial load for a showtimeId (clears selected seats & aborts stale refreshes on switch)
   useEffect(() => {
+    refreshAbortRef.current?.abort();
+    refreshAbortRef.current = null;
+
     if (!isValidShowtimeId) {
       setInitialLoading(false);
       setLoadError('Invalid Showtime ID.');
@@ -170,6 +184,7 @@ export function ShowtimeSeatPage() {
     setInitialLoading(true);
     setLoadError(null);
     setRefreshError(null);
+    setMovie(null);
     setSelectedSeatIds([]);
     setWeekOffset(0);
 
@@ -193,9 +208,10 @@ export function ShowtimeSeatPage() {
         setLastUpdatedAt(Date.now());
         setSecondsAgo(0);
 
-        // Restore guest draft selection if returning from /login
+        const isPast = new Date(showtimeData.startTime).getTime() <= Date.now();
+        // Consume guest draft; only restore if showtime has not passed
         const draftIds = readSeatDraft(parsedShowtimeId);
-        if (draftIds && draftIds.length > 0) {
+        if (!isPast && draftIds && draftIds.length > 0) {
           const availableIds = new Set(
             seatsData.filter((s) => s.status === 'AVAILABLE').map((s) => s.seatId)
           );
@@ -205,7 +221,7 @@ export function ShowtimeSeatPage() {
           }
         }
 
-        // Fetch sibling showtimes for the same movie (non-blocking for seat map)
+        // Fetch sibling showtimes and movie metadata (non-blocking for seat map)
         api
           .get<ShowtimeResponse[]>(`/api/v1/showtimes?movieId=${showtimeData.movieId}`, {
             signal: controller.signal,
@@ -219,6 +235,19 @@ export function ShowtimeSeatPage() {
             if (!controller.signal.aborted) {
               setSiblingShowtimes([showtimeData]);
             }
+          });
+
+        api
+          .get<MovieResponse>(`/api/v1/movies/${showtimeData.movieId}`, {
+            signal: controller.signal,
+          })
+          .then((movieData) => {
+            if (!controller.signal.aborted) {
+              setMovie(movieData);
+            }
+          })
+          .catch(() => {
+            // Optional metadata enrichment; keep showtime.movieTitle fallback
           });
       })
       .catch((err) => {
@@ -235,34 +264,54 @@ export function ShowtimeSeatPage() {
         }
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      refreshAbortRef.current?.abort();
+    };
   }, [isValidShowtimeId, parsedShowtimeId, reloadToken]);
 
   const refreshSeats = useCallback(
     async (notifyRemoved = true) => {
       if (!isValidShowtimeId) return;
+
+      refreshAbortRef.current?.abort();
+      const controller = new AbortController();
+      refreshAbortRef.current = controller;
+      const targetShowtimeId = parsedShowtimeId;
+
       setRefreshing(true);
       try {
         const latestSeats = await api.get<ShowtimeSeatResponse[]>(
-          `/api/v1/showtimes/${parsedShowtimeId}/seats`
+          `/api/v1/showtimes/${targetShowtimeId}/seats`,
+          { signal: controller.signal }
         );
+        if (controller.signal.aborted || activeShowtimeIdRef.current !== targetShowtimeId) {
+          return;
+        }
         applySeatUpdate(latestSeats, notifyRemoved);
       } catch (err) {
+        if (controller.signal.aborted || activeShowtimeIdRef.current !== targetShowtimeId) {
+          return;
+        }
         setRefreshError(
           err instanceof ApiClientError
             ? err.message
             : 'Failed to refresh seat availability.'
         );
       } finally {
-        setRefreshing(false);
+        if (!controller.signal.aborted && activeShowtimeIdRef.current === targetShowtimeId) {
+          setRefreshing(false);
+        }
       }
     },
     [applySeatUpdate, isValidShowtimeId, parsedShowtimeId]
   );
 
-  // 5-second background polling, pausing while tab is hidden
+  const isPastShowtime = showtime ? new Date(showtime.startTime).getTime() <= Date.now() : false;
+
+  // 5-second background polling, pausing while tab is hidden and disabled for past showtimes
   useEffect(() => {
-    if (!showtime || initialLoading) {
+    if (!showtime || initialLoading || isPastShowtime) {
       return;
     }
 
@@ -302,7 +351,7 @@ export function ShowtimeSeatPage() {
       stopPolling();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [initialLoading, refreshSeats, showtime]);
+  }, [initialLoading, isPastShowtime, refreshSeats, showtime]);
 
   // "Updated Ns ago" ticker
   useEffect(() => {
@@ -358,7 +407,8 @@ export function ShowtimeSeatPage() {
     );
   }, [selectedDateKey, showtime, siblingShowtimes]);
 
-  const isPastShowtime = showtime ? new Date(showtime.startTime).getTime() <= Date.now() : false;
+  const canHold =
+    !isPastShowtime && selectedSeats.length > 0 && selectedSeats.length <= MAX_SEATS;
 
   const handleToggleSeat = useCallback(
     (seat: SeatCell) => {
@@ -382,6 +432,13 @@ export function ShowtimeSeatPage() {
 
   const handleRemoveSeat = useCallback((seatId: number) => {
     setSelectedSeatIds((current) => current.filter((id) => id !== seatId));
+  }, []);
+
+  const handleJumpToDate = useCallback((dateKey: string) => {
+    if (!dateKey) return;
+    setAnchorDateKey(dateKey);
+    setSelectedDateKey(dateKey);
+    setWeekOffset(0);
   }, []);
 
   const handleHoldSeats = useCallback(async () => {
@@ -489,7 +546,7 @@ export function ShowtimeSeatPage() {
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-0">
-      {/* Top navigation back + 7-day horizontal date strip */}
+      {/* Top navigation back + 7-day horizontal date strip with quick date jump */}
       <div className="flex flex-col gap-3">
         <Link
           to="/movies"
@@ -545,6 +602,20 @@ export function ShowtimeSeatPage() {
           >
             <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </Button>
+
+          <label
+            className="relative inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] sm:min-h-8"
+            title="Jump to date"
+          >
+            <Calendar className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.75} aria-hidden="true" />
+            <input
+              type="date"
+              aria-label="Jump to date"
+              value={selectedDateKey}
+              onChange={(e) => handleJumpToDate(e.target.value)}
+              className="w-28 cursor-pointer bg-transparent font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none"
+            />
+          </label>
         </div>
       </div>
 
@@ -575,16 +646,17 @@ export function ShowtimeSeatPage() {
         </div>
       )}
 
-      {/* Desktop 5:7 two-column layout; Mobile 1-column */}
+      {/* Desktop 5:7 two-column layout; Mobile 1-column (movie+chips -> seat map -> selected seats) */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="lg:col-span-5">
           <BookingSummaryPanel
             showtime={showtime}
+            movie={movie}
             dateShowtimes={dateShowtimes}
             selectedSeats={selectedSeats}
             totalAmount={totalAmount}
             maxSeats={MAX_SEATS}
-            isPastShowtime={isPastShowtime}
+            canHold={canHold}
             holding={holding}
             onRemoveSeat={handleRemoveSeat}
             onHoldSeats={() => void handleHoldSeats()}
@@ -625,6 +697,15 @@ export function ShowtimeSeatPage() {
               </Button>
             </div>
           </Card>
+
+          {/* Mobile-only Selected Seats list positioned below the Seat Grid per §7.3 */}
+          <Card padding="lg" className="lg:hidden">
+            <SelectedSeatsList
+              selectedSeats={selectedSeats}
+              maxSeats={MAX_SEATS}
+              onRemoveSeat={handleRemoveSeat}
+            />
+          </Card>
         </div>
       </div>
 
@@ -632,7 +713,7 @@ export function ShowtimeSeatPage() {
       <MobileCheckoutBar
         seatCount={selectedSeats.length}
         totalAmount={totalAmount}
-        disabled={isPastShowtime || selectedSeats.length === 0 || selectedSeats.length > MAX_SEATS}
+        disabled={!canHold}
         loading={holding}
         onHoldSeats={() => void handleHoldSeats()}
       />

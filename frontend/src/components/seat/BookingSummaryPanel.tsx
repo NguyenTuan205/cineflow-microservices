@@ -1,36 +1,105 @@
 import { Clock, Film, MapPin, Ticket, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { formatDateLabel, formatTime, formatVnd } from '../../lib/format';
 import type { SeatCell } from '../../lib/seatMatrix';
-import type { ShowtimeResponse } from '../../lib/types';
+import type { MovieResponse, ShowtimeResponse } from '../../lib/types';
+
+export interface SelectedSeatsListProps {
+  selectedSeats: SeatCell[];
+  maxSeats: number;
+  onRemoveSeat: (seatId: number) => void;
+}
+
+export function SelectedSeatsList({
+  selectedSeats,
+  maxSeats,
+  onRemoveSeat,
+}: SelectedSeatsListProps) {
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+          Selected Seats
+        </h2>
+        <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+          {selectedSeats.length}/{maxSeats}
+        </span>
+      </div>
+
+      {selectedSeats.length === 0 ? (
+        <div className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-xs text-[var(--text-muted)]">
+          <Ticket className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          <span>Select up to {maxSeats} available seats on the map.</span>
+        </div>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-2">
+          {selectedSeats.map((seat) => (
+            <li
+              key={seat.seatId}
+              className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs"
+            >
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-semibold text-[var(--text-primary)]">
+                  {seat.seatCode}
+                </span>
+                <span className="text-[var(--text-muted)]">{seat.type}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[var(--text-secondary)] tabular-nums">
+                  {formatVnd(seat.price)}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove seat ${seat.seatCode}`}
+                  onClick={() => onRemoveSeat(seat.seatId)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export interface BookingSummaryPanelProps {
   showtime: ShowtimeResponse;
+  movie: MovieResponse | null;
   dateShowtimes: ShowtimeResponse[];
   selectedSeats: SeatCell[];
   totalAmount: number;
   maxSeats: number;
-  isPastShowtime: boolean;
+  canHold: boolean;
   holding: boolean;
   onRemoveSeat: (seatId: number) => void;
   onHoldSeats: () => void;
 }
 
+function getReleaseYear(releaseDate?: string): string | null {
+  if (!releaseDate) return null;
+  const match = /^(\d{4})/.exec(releaseDate.trim());
+  return match ? match[1] : null;
+}
+
 export function BookingSummaryPanel({
   showtime,
+  movie,
   dateShowtimes,
   selectedSeats,
   totalAmount,
   maxSeats,
-  isPastShowtime,
+  canHold,
   holding,
   onRemoveSeat,
   onHoldSeats,
 }: BookingSummaryPanelProps) {
-  const canHold =
-    !isPastShowtime && selectedSeats.length > 0 && selectedSeats.length <= maxSeats;
+  const releaseYear = getReleaseYear(movie?.releaseDate);
 
   return (
     <Card padding="lg" className="lg:sticky lg:top-20">
@@ -47,9 +116,18 @@ export function BookingSummaryPanel({
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            {showtime.movieTitle}
-          </h1>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+              {showtime.movieTitle}
+            </h1>
+            {movie && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                {movie.genre && <Badge variant="neutral">{movie.genre}</Badge>}
+                <span>{movie.durationMinutes} min</span>
+                {releaseYear && <span>· {releaseYear}</span>}
+              </div>
+            )}
+          </div>
           <div className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -68,7 +146,7 @@ export function BookingSummaryPanel({
       </div>
 
       {/* Same-movie / same-theater Showtime chips for the selected date */}
-      <div className="border-b border-[var(--border-subtle)] py-4">
+      <div className="pt-4 lg:border-b lg:border-[var(--border-subtle)] lg:pb-4">
         <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
           Showtimes
         </h2>
@@ -99,73 +177,35 @@ export function BookingSummaryPanel({
         )}
       </div>
 
-      {/* Selected Seats */}
-      <div className="border-b border-[var(--border-subtle)] py-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-            Selected Seats
-          </h2>
-          <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
-            {selectedSeats.length}/{maxSeats}
-          </span>
+      {/* Desktop-only Selected Seats + Total & Hold CTA (on mobile, Selected Seats renders below SeatGrid and MobileCheckoutBar holds CTA) */}
+      <div className="hidden lg:block">
+        <div className="border-b border-[var(--border-subtle)] py-4">
+          <SelectedSeatsList
+            selectedSeats={selectedSeats}
+            maxSeats={maxSeats}
+            onRemoveSeat={onRemoveSeat}
+          />
         </div>
 
-        {selectedSeats.length === 0 ? (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-xs text-[var(--text-muted)]">
-            <Ticket className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span>Select up to {maxSeats} available seats on the map.</span>
+        <div className="pt-4">
+          <div className="flex items-baseline justify-between">
+            <span className="text-sm text-[var(--text-secondary)]">Total</span>
+            <span className="font-mono text-xl font-semibold text-[var(--text-primary)] tabular-nums">
+              {formatVnd(totalAmount)}
+            </span>
           </div>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-2">
-            {selectedSeats.map((seat) => (
-              <li
-                key={seat.seatId}
-                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-semibold text-[var(--text-primary)]">
-                    {seat.seatCode}
-                  </span>
-                  <span className="text-[var(--text-muted)]">{seat.type}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[var(--text-secondary)] tabular-nums">
-                    {formatVnd(seat.price)}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove seat ${seat.seatCode}`}
-                    onClick={() => onRemoveSeat(seat.seatId)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
-                  >
-                    <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
 
-      {/* Total & Hold CTA */}
-      <div className="pt-4">
-        <div className="flex items-baseline justify-between">
-          <span className="text-sm text-[var(--text-secondary)]">Total</span>
-          <span className="font-mono text-xl font-semibold text-[var(--text-primary)] tabular-nums">
-            {formatVnd(totalAmount)}
-          </span>
+          <Button
+            variant="primary"
+            size="lg"
+            loading={holding}
+            disabled={!canHold}
+            onClick={onHoldSeats}
+            className="mt-4 w-full"
+          >
+            Hold Seats (10:00)
+          </Button>
         </div>
-
-        <Button
-          variant="primary"
-          size="lg"
-          loading={holding}
-          disabled={!canHold}
-          onClick={onHoldSeats}
-          className="mt-4 w-full"
-        >
-          Hold Seats (10:00)
-        </Button>
       </div>
     </Card>
   );

@@ -163,9 +163,12 @@ describe('ShowtimeSeatPage (/showtimes/:showtimeId)', () => {
     }
     expect(screen.getByText(/maximum of 8 seats/i)).toBeInTheDocument();
 
-    // Deselect seats 3..8 via remove chip or clicking seat so 2 seats remain (A1, A2)
+    // Deselect seats 3..8 via remove chip so 2 seats remain (A1, A2)
     for (let i = 3; i <= 8; i++) {
-      await user.click(screen.getByRole('button', { name: new RegExp(`remove seat a${i}`, 'i') }));
+      const removeButtons = screen.getAllByRole('button', {
+        name: new RegExp(`remove seat a${i}`, 'i'),
+      });
+      await user.click(removeButtons[0]);
     }
 
     expect(screen.getAllByText('180,000 VND').length).toBeGreaterThanOrEqual(1);
@@ -235,6 +238,8 @@ describe('ShowtimeSeatPage (/showtimes/:showtimeId)', () => {
     expect(seatA1).toHaveAttribute('aria-pressed', 'true');
     const seatA2 = screen.getByRole('button', { name: /row a seat 2,.*held/i });
     expect(seatA2).toHaveAttribute('aria-disabled', 'true');
+    // Draft is cleared after restoration
+    expect(sessionStorage.getItem('cineflow.seat-draft.10')).toBeNull();
   });
 
   it('filters time chips by 7-day date strip without clearing selected seats, and clears seats only when navigating to another showtime', async () => {
@@ -395,5 +400,82 @@ describe('ShowtimeSeatPage (/showtimes/:showtimeId)', () => {
       'aria-disabled',
       'true'
     );
+  });
+
+  it('triggers 5s interval poll while visible, updates indicator, supports Refresh Seats, and preserves seats on refresh error', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    let seatCalls = 0;
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/v1/showtimes/10')) return jsonResponse(SHOWTIME_10);
+      if (url.includes('/api/v1/showtimes?movieId=1')) return jsonResponse([SHOWTIME_10]);
+      if (url.endsWith('/api/v1/showtimes/10/seats')) {
+        seatCalls += 1;
+        if (seatCalls === 3) {
+          throw new TypeError('Temporary network blip');
+        }
+        return jsonResponse(makeSeats());
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderShowtimeApp('/showtimes/10');
+    expect(await screen.findByRole('button', { name: /row a seat 1,/i })).toBeInTheDocument();
+    expect(seatCalls).toBe(1);
+
+    // Advance 5s while visible -> interval poll fires
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+    });
+    await waitFor(() => expect(seatCalls).toBeGreaterThanOrEqual(2));
+
+    // Click Refresh Seats -> fails on next call but preserves existing seats and shows error banner
+    seatCalls = 2;
+    await user.click(screen.getByRole('button', { name: /refresh seats/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/temporary network blip/i);
+    expect(screen.getByRole('button', { name: /row a seat 1,/i })).toBeInTheDocument();
+  });
+
+  it('surfaces 429 rate-limit warning toast on Hold and supports week navigation on 7-day strip', async () => {
+    const user = userEvent.setup();
+    seedAuthenticatedUser();
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ ...CUSTOMER_USER, createdAt: '2026-04-01T00:00:00Z' });
+      }
+      if (url.endsWith('/api/v1/showtimes/10')) return jsonResponse(SHOWTIME_10);
+      if (url.endsWith('/api/v1/showtimes/10/seats')) return jsonResponse(makeSeats());
+      if (url.includes('/api/v1/showtimes?movieId=1')) return jsonResponse([SHOWTIME_10]);
+      if (url.endsWith('/api/v1/bookings') && init?.method === 'POST') {
+        return jsonResponse(
+          {
+            status: 429,
+            error: 'Too Many Requests',
+            message: 'Rate limit exceeded.',
+            path: '/api/v1/bookings',
+            timestamp: '2026-12-18T10:00:00Z',
+          },
+          429,
+          { 'X-RateLimit-Remaining': '0' }
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderShowtimeApp('/showtimes/10');
+
+    // Week navigation shifts date strip
+    await user.click(await screen.findByRole('button', { name: /next week/i }));
+    const dateStrip = screen.getByRole('group', { name: /select date/i });
+    expect(within(dateStrip).getByRole('button', { name: /19/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /row a seat 1,/i }));
+    await user.click(screen.getAllByRole('button', { name: /hold seats \(10:00\)/i })[0]);
+
+    expect(await screen.findByText(/too many requests/i)).toBeInTheDocument();
   });
 });
