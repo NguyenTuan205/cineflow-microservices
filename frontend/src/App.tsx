@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ToastProvider, useToast } from './components/ui/Toast';
 import { configureApiHandlers } from './lib/api';
+import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 
 export function ApiToastBridge() {
@@ -53,7 +54,9 @@ export default function App() {
       <ToastProvider>
         <ApiToastBridge />
         <BrowserRouter>
-          <AppContent />
+          <AuthProvider>
+            <AppContent />
+          </AuthProvider>
         </BrowserRouter>
       </ToastProvider>
     </ThemeProvider>
