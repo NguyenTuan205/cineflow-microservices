@@ -131,7 +131,16 @@ async function parseErrorResponse(response: Response, path: string): Promise<Api
   );
 }
 
-export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+export interface ApiResponseMeta<T> {
+  data: T;
+  status: number;
+  headers: Headers;
+}
+
+export async function apiRequestWithMeta<T>(
+  path: string,
+  options: ApiRequestOptions = {}
+): Promise<ApiResponseMeta<T>> {
   const {
     method = 'GET',
     body,
@@ -194,14 +203,23 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   if (response.status === 204) {
-    return undefined as T;
+    return { data: undefined as T, status: response.status, headers: response.headers };
   }
 
   const text = await response.text();
   if (!text) {
-    return undefined as T;
+    return { data: undefined as T, status: response.status, headers: response.headers };
   }
-  return JSON.parse(text) as T;
+  return {
+    data: JSON.parse(text) as T,
+    status: response.status,
+    headers: response.headers,
+  };
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const result = await apiRequestWithMeta<T>(path, options);
+  return result.data;
 }
 
 export const api = {
@@ -209,6 +227,11 @@ export const api = {
     apiRequest<T>(path, { ...options, method: 'GET' }),
   post: <T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'POST', body }),
+  postWithMeta: <T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>
+  ) => apiRequestWithMeta<T>(path, { ...options, method: 'POST', body }),
   put: <T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'PUT', body }),
   delete: <T>(path: string, options?: Omit<ApiRequestOptions, 'method' | 'body'>) =>

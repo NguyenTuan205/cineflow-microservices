@@ -7,6 +7,7 @@ import { ToastProvider, useToast } from './components/ui/Toast';
 import { configureApiHandlers } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
+import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 const DesignSystemPage = import.meta.env.DEV
@@ -60,26 +61,8 @@ export function AppRoutes() {
             />
           }
         />
-        <Route
-          path="/login"
-          element={
-            <PlaceholderPage
-              title="Sign In"
-              phase="Phase B"
-              description="Authenticate as a CUSTOMER or ADMIN User."
-            />
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <PlaceholderPage
-              title="Register"
-              phase="Phase B"
-              description="Create a new CineFlow User."
-            />
-          }
-        />
+        <Route path="/login" element={<LoginPage mode="login" />} />
+        <Route path="/register" element={<LoginPage mode="register" />} />
         <Route
           path="/bookings"
           element={

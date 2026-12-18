@@ -4,7 +4,9 @@ import { ApiToastBridge } from '../App';
 import { ToastProvider } from '../components/ui/Toast';
 import {
   ApiClientError,
+  api,
   apiRequest,
+  apiRequestWithMeta,
   configureApiHandlers,
   createIdempotencyKey,
   resetApiHandlers,
@@ -271,5 +273,34 @@ describe('api client', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
 
     cleanupAuth();
+  });
+
+  it('apiRequestWithMeta returns parsed data alongside HTTP status and headers', async () => {
+    configureApiHandlers({ getAccessToken: () => 'jwt-token-meta' });
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ paymentId: 'p-1', status: 'SUCCESS' }, { status: 201, headers: { 'X-Custom': 'yes' } })
+    );
+
+    const created = await apiRequestWithMeta<{ paymentId: string; status: string }>(
+      '/api/v1/payments',
+      { method: 'POST', body: { bookingId: 'b-1' }, idempotencyKey: 'key-1' }
+    );
+
+    expect(created.status).toBe(201);
+    expect(created.data).toEqual({ paymentId: 'p-1', status: 'SUCCESS' });
+    expect(created.headers.get('X-Custom')).toBe('yes');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ paymentId: 'p-1', status: 'SUCCESS' }, { status: 200 })
+    );
+
+    const replayed = await api.postWithMeta<{ paymentId: string; status: string }>(
+      '/api/v1/payments',
+      { bookingId: 'b-1' },
+      { idempotencyKey: 'key-1' }
+    );
+
+    expect(replayed.status).toBe(200);
+    expect(replayed.data).toEqual({ paymentId: 'p-1', status: 'SUCCESS' });
   });
 });
