@@ -8,7 +8,8 @@ export function formatVnd(amount: number): string {
     return '0 VND';
   }
   const rounded = Math.round(amount);
-  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(rounded)} VND`;
+  const normalized = rounded === 0 ? 0 : rounded;
+  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(normalized)} VND`;
 }
 
 export function formatDateLabel(input: string | Date, timeZone?: string): string {

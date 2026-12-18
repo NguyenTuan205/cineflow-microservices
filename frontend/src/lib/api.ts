@@ -131,7 +131,7 @@ async function parseErrorResponse(response: Response, path: string): Promise<Api
   );
 }
 
-export interface ApiResponseMeta<T> {
+export interface ApiResponseWithMeta<T> {
   data: T;
   status: number;
   headers: Headers;
@@ -140,7 +140,7 @@ export interface ApiResponseMeta<T> {
 export async function apiRequestWithMeta<T>(
   path: string,
   options: ApiRequestOptions = {}
-): Promise<ApiResponseMeta<T>> {
+): Promise<ApiResponseWithMeta<T>> {
   const {
     method = 'GET',
     body,

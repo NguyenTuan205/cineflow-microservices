@@ -18,6 +18,7 @@ describe('formatVnd', () => {
   it('rounds fractional amounts and handles invalid numbers gracefully', () => {
     expect(formatVnd(90000.49)).toBe('90,000 VND');
     expect(formatVnd(90000.5)).toBe('90,001 VND');
+    expect(formatVnd(-0.1)).toBe('0 VND');
     expect(formatVnd(Number.NaN)).toBe('0 VND');
   });
 });

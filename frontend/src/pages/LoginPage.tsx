@@ -7,8 +7,10 @@ import { Input } from '../components/ui/Input';
 import { ApiClientError, api } from '../lib/api';
 import { useAuth, type UserSummary } from '../lib/auth';
 
+export type AuthMode = 'login' | 'register';
+
 export interface LoginPageProps {
-  mode: 'login' | 'register';
+  mode: AuthMode;
 }
 
 interface AuthResponse {
@@ -24,6 +26,45 @@ interface FieldErrors {
   password?: string;
 }
 
+interface AuthModeCopy {
+  title: string;
+  subtitle: string;
+  submitLabel: string;
+  passwordAutoComplete: string;
+  passwordPlaceholder: string;
+  passwordHelper?: string;
+  switchPrompt: string;
+  switchLinkLabel: string;
+  switchTargetPath: '/login' | '/register';
+  showDevAdminHint: boolean;
+}
+
+const AUTH_MODE_CONFIG: Record<AuthMode, AuthModeCopy> = {
+  login: {
+    title: 'Sign In',
+    subtitle: 'Sign in to hold Showtime Seats, complete Payments, and view your Bookings.',
+    submitLabel: 'Sign In',
+    passwordAutoComplete: 'current-password',
+    passwordPlaceholder: 'Enter your password',
+    switchPrompt: 'New to CineFlow?',
+    switchLinkLabel: 'Create one',
+    switchTargetPath: '/register',
+    showDevAdminHint: true,
+  },
+  register: {
+    title: 'Register a User',
+    subtitle: 'Create a CUSTOMER User to hold Showtime Seats and book tickets.',
+    submitLabel: 'Register',
+    passwordAutoComplete: 'new-password',
+    passwordPlaceholder: 'At least 8 characters',
+    passwordHelper: 'Must be 8 to 100 characters.',
+    switchPrompt: 'Already registered?',
+    switchLinkLabel: 'Sign In',
+    switchTargetPath: '/login',
+    showDevAdminHint: false,
+  },
+};
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function sanitizeReturnUrl(raw: string | null): string {
@@ -31,14 +72,18 @@ export function sanitizeReturnUrl(raw: string | null): string {
     return '/movies';
   }
   const trimmed = raw.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+    return '/movies';
+  }
+  const pathname = trimmed.split(/[?#]/, 1)[0];
+  if (pathname === '/login' || pathname === '/register') {
     return '/movies';
   }
   return trimmed;
 }
 
 function validateFields(
-  mode: 'login' | 'register',
+  mode: AuthMode,
   fullName: string,
   email: string,
   password: string
@@ -61,7 +106,7 @@ function validateFields(
     errors.email = 'Enter a valid email address.';
   }
 
-  if (!password) {
+  if (!password.trim()) {
     errors.password = 'Password is required.';
   } else if (mode === 'register') {
     if (password.length < 8) {
@@ -79,6 +124,7 @@ export function LoginPage({ mode }: LoginPageProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
+  const copy = AUTH_MODE_CONFIG[mode];
   const rawReturnUrl = searchParams.get('returnUrl');
   const destination = sanitizeReturnUrl(rawReturnUrl);
   const switchQuery = rawReturnUrl ? `?returnUrl=${encodeURIComponent(rawReturnUrl)}` : '';
@@ -137,8 +183,6 @@ export function LoginPage({ mode }: LoginPageProps) {
     }
   }
 
-  const isRegister = mode === 'register';
-
   return (
     <section className="mx-auto flex w-full max-w-md flex-col justify-center py-6 sm:py-10">
       <Card padding="lg">
@@ -148,13 +192,9 @@ export function LoginPage({ mode }: LoginPageProps) {
             <span>CineFlow</span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            {isRegister ? 'Register a User' : 'Sign In'}
+            {copy.title}
           </h1>
-          <p className="text-sm text-[var(--text-secondary)]">
-            {isRegister
-              ? 'Create a CUSTOMER User to hold Showtime Seats and book tickets.'
-              : 'Sign in to hold Showtime Seats, complete Payments, and view your Bookings.'}
-          </p>
+          <p className="text-sm text-[var(--text-secondary)]">{copy.subtitle}</p>
         </div>
 
         {serverError && (
@@ -168,7 +208,7 @@ export function LoginPage({ mode }: LoginPageProps) {
         )}
 
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-          {isRegister && (
+          {mode === 'register' && (
             <Input
               label="Full Name"
               name="fullName"
@@ -198,45 +238,31 @@ export function LoginPage({ mode }: LoginPageProps) {
             label="Password"
             name="password"
             type="password"
-            autoComplete={isRegister ? 'new-password' : 'current-password'}
-            placeholder={isRegister ? 'At least 8 characters' : 'Enter your password'}
+            autoComplete={copy.passwordAutoComplete}
+            placeholder={copy.passwordPlaceholder}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             error={fieldErrors.password}
-            helperText={isRegister && !fieldErrors.password ? 'Must be 8 to 100 characters.' : undefined}
+            helperText={!fieldErrors.password ? copy.passwordHelper : undefined}
             disabled={submitting}
           />
 
           <Button type="submit" variant="primary" size="md" loading={submitting} className="mt-2 w-full">
-            {isRegister ? 'Register' : 'Sign In'}
+            {copy.submitLabel}
           </Button>
         </form>
 
         <div className="mt-6 border-t border-[var(--border-subtle)] pt-4 text-center text-sm text-[var(--text-secondary)]">
-          {isRegister ? (
-            <>
-              Already registered?{' '}
-              <Link
-                to={`/login${switchQuery}`}
-                className="font-medium text-[var(--accent-primary)] hover:underline"
-              >
-                Sign In
-              </Link>
-            </>
-          ) : (
-            <>
-              New to CineFlow?{' '}
-              <Link
-                to={`/register${switchQuery}`}
-                className="font-medium text-[var(--accent-primary)] hover:underline"
-              >
-                Create one
-              </Link>
-            </>
-          )}
+          {copy.switchPrompt}{' '}
+          <Link
+            to={`${copy.switchTargetPath}${switchQuery}`}
+            className="font-medium text-[var(--accent-primary)] hover:underline"
+          >
+            {copy.switchLinkLabel}
+          </Link>
         </div>
 
-        {import.meta.env.DEV && !isRegister && (
+        {import.meta.env.DEV && copy.showDevAdminHint && (
           <p className="mt-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-center font-mono text-xs text-[var(--text-muted)]">
             Dev ADMIN hint: admin@cineflow.local / Admin123!
           </p>

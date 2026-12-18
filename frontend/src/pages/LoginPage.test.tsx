@@ -7,6 +7,7 @@ import { ToastProvider } from '../components/ui/Toast';
 import { resetApiHandlers } from '../lib/api';
 import { AUTH_STORAGE_KEY, AuthProvider } from '../lib/auth';
 import { ThemeProvider } from '../lib/theme';
+import { sanitizeReturnUrl } from './LoginPage';
 
 function LocationProbe() {
   const location = useLocation();
@@ -255,5 +256,22 @@ describe('LoginPage (/login & /register)', () => {
     expect(screen.getByText(/admin@cineflow\.local/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/email/i)).toHaveValue('');
     expect(screen.getByLabelText(/password/i)).toHaveValue('');
+  });
+
+  it('rejects whitespace-only password client-side and hardens sanitizeReturnUrl', async () => {
+    const user = userEvent.setup();
+    renderApp(['/login']);
+
+    await user.type(screen.getByLabelText(/email/i), 'alice@example.com');
+    await user.type(screen.getByLabelText(/password/i), '        ');
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    expect(screen.getByText(/password is required/i)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    expect(sanitizeReturnUrl('/\\evil.example.com')).toBe('/movies');
+    expect(sanitizeReturnUrl('/login?returnUrl=%2Flogin')).toBe('/movies');
+    expect(sanitizeReturnUrl('/register')).toBe('/movies');
+    expect(sanitizeReturnUrl('/showtimes/5?date=2026-04-12')).toBe('/showtimes/5?date=2026-04-12');
   });
 });
