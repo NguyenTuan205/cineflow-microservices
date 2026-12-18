@@ -6,6 +6,10 @@ spring:
     name: api-gateway
   config:
     import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:${REDIS_HOST:localhost}}
+      port: ${SPRING_DATA_REDIS_PORT:${REDIS_PORT:6379}}
   cloud:
     gateway:
       routes:
@@ -13,18 +17,49 @@ spring:
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}
           predicates:
             - Path=/api/v1/auth/**
+          filters:
+            - name: CineFlowRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: ${RATE_LIMIT_AUTH_REPLENISH_RATE:10}
+                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_AUTH_BURST_CAPACITY:20}
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
         - id: showtime-service
           uri: ${SHOWTIME_SERVICE_URL:http://localhost:8082}
           predicates:
             - Path=/api/v1/movies/**,/api/v1/theaters/**,/api/v1/showtimes/**
+          filters:
+            - name: CineFlowRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: ${RATE_LIMIT_SHOWTIME_REPLENISH_RATE:30}
+                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_SHOWTIME_BURST_CAPACITY:60}
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
         - id: booking-service
           uri: ${BOOKING_SERVICE_URL:http://localhost:8083}
           predicates:
             - Path=/api/v1/bookings/**
+          filters:
+            - name: CineFlowRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: ${RATE_LIMIT_BOOKING_REPLENISH_RATE:5}
+                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BOOKING_BURST_CAPACITY:10}
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
         - id: payment-service
           uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
           predicates:
             - Path=/api/v1/payments/**
+          filters:
+            - name: CineFlowRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: ${RATE_LIMIT_PAYMENT_REPLENISH_RATE:5}
+                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_PAYMENT_BURST_CAPACITY:10}
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+rate-limit:
+  redis-timeout: ${RATE_LIMIT_REDIS_TIMEOUT:500ms}
 
 jwt:
   secret: ${JWT_SECRET:cineflow-dev-jwt-secret-key-at-least-32-bytes-long}
