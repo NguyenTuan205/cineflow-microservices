@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Neutrals */
+  --bg-canvas: #0B0F17;
+  --bg-surface: #131A26;
+  --bg-elevated: #1B2434;
+  --border-subtle: #243044;
+  --border-strong: #3B4C68;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+
+  /* Primary Accent (Cinema Blue) */
+  --accent-primary: #3B82F6;
+  --accent-hover: #60A5FA;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+
+  /* Semantic Status */
+  --status-success: #10B981;
+  --status-success-soft: rgba(16, 185, 129, 0.14);
+  --status-warning: #F59E0B;
+  --status-warning-soft: rgba(245, 158, 11, 0.14);
+  --status-danger: #F43F5E;
+  --status-danger-soft: rgba(244, 63, 94, 0.14);
+
+  /* Navbar backdrop */
+  --bg-navbar: rgba(11, 15, 23, 0.92);
+
+  /* Showtime Seat States */
+  --seat-available-bg: #162032;
+  --seat-available-border: #334155;
+  --seat-available-text: #CBD5E1;
+  --seat-selected-bg: #3B82F6;
+  --seat-selected-border: #60A5FA;
+  --seat-selected-text: #FFFFFF;
+  --seat-locked-bg: rgba(245, 158, 11, 0.16);
+  --seat-locked-border: #F59E0B;
+  --seat-locked-text: #FCD34D;
+  --seat-booked-bg: #1E293B;
+  --seat-booked-border: #1E293B;
+  --seat-booked-text: #475569;
+}
+
+.light {
+  color-scheme: light;
+
+  /* Neutrals */
+  --bg-canvas: #FAFAFA;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F4F4F5;
+  --border-subtle: #E4E4E7;
+  --border-strong: #D4D4D8;
+  --text-primary: #09090B;
+  --text-secondary: #52525B;
+  --text-muted: #A1A1AA;
+
+  /* Primary Accent (Cinema Blue) */
+  --accent-primary: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+
+  /* Semantic Status */
+  --status-success: #059669;
+  --status-success-soft: rgba(5, 150, 105, 0.12);
+  --status-warning: #D97706;
+  --status-warning-soft: rgba(217, 119, 6, 0.12);
+  --status-danger: #DC2626;
+  --status-danger-soft: rgba(220, 38, 38, 0.10);
+
+  /* Navbar backdrop */
+  --bg-navbar: rgba(250, 250, 250, 0.94);
+
+  /* Showtime Seat States */
+  --seat-available-bg: #FFFFFF;
+  --seat-available-border: #CBD5E1;
+  --seat-available-text: #334155;
+  --seat-selected-bg: #2563EB;
+  --seat-selected-border: #1D4ED8;
+  --seat-selected-text: #FFFFFF;
+  --seat-locked-bg: #FEF3C7;
+  --seat-locked-border: #D97706;
+  --seat-locked-text: #92400E;
+  --seat-booked-bg: #E4E4E7;
+  --seat-booked-border: #E4E4E7;
+  --seat-booked-text: #A1A1AA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+}
