@@ -36,6 +36,13 @@ public class FailOpenRedisRateLimiter extends RedisRateLimiter {
     public Mono<Response> isAllowed(String routeId, String id) {
         return super.isAllowed(routeId, id)
                 .timeout(redisTimeout)
+                .map(response -> {
+                    if ("-1".equals(response.getHeaders().get(REMAINING_HEADER))) {
+                        log.warn("Redis rate limiter unavailable for route={} key={}; failing open", routeId, id);
+                        return new Response(true, Map.of());
+                    }
+                    return response;
+                })
                 .onErrorResume(ex -> {
                     log.warn("Redis rate limiter unavailable for route={} key={}; failing open: {}",
                             routeId, id, ex.getMessage());

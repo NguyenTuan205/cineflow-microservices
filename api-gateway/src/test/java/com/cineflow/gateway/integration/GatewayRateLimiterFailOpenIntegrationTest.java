@@ -7,10 +7,13 @@ import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -25,6 +28,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
 class GatewayRateLimiterFailOpenIntegrationTest {
@@ -70,14 +76,19 @@ class GatewayRateLimiterFailOpenIntegrationTest {
     }
 
     @Test
-    void shouldFailOpenAndForwardRequestWhenRedisIsUnavailable() {
+    void shouldFailOpenLogWarningAndForwardRequestWhenRedisIsUnavailable(CapturedOutput output) {
         String token = signToken("777", "CUSTOMER", Instant.now().plusSeconds(3600));
 
         webTestClient.post()
                 .uri("/api/v1/bookings")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .exchange()
-                .expectStatus().isOk();
+                .expectStatus().isOk()
+                .expectHeader().doesNotExist("X-RateLimit-Remaining");
+
+        assertThat(output.getOut())
+                .contains("WARN")
+                .contains("Redis rate limiter unavailable for route=booking-service key=user:777; failing open");
     }
 
     private String signToken(String subject, String role, Instant expiresAt) {

@@ -103,31 +103,27 @@ class GatewayRateLimiterIntegrationTest {
         }
 
         // Send up to 2 more requests so the assertion never flakes if an epoch-second boundary ticks mid-test.
-        WebTestClient.ResponseSpec throttledBooking = null;
+        boolean hit429 = false;
         for (int attempt = 0; attempt < 2; attempt++) {
             WebTestClient.ResponseSpec res = webTestClient.post()
                     .uri("/api/v1/bookings")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken)
                     .exchange();
             if (res.returnResult(String.class).getStatus().equals(HttpStatus.TOO_MANY_REQUESTS)) {
-                throttledBooking = webTestClient.post()
-                        .uri("/api/v1/bookings")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken)
-                        .exchange();
+                hit429 = true;
                 break;
             }
         }
-        org.assertj.core.api.Assertions.assertThat(throttledBooking).isNotNull();
-        throttledBooking
-                .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
-                .expectHeader().valueEquals("X-RateLimit-Remaining", "0")
-                .expectHeader().valueEquals("X-RateLimit-Burst-Capacity", "2")
-                .expectBody()
-                .jsonPath("$.status").isEqualTo(429)
-                .jsonPath("$.error").isEqualTo("Too Many Requests")
-                .jsonPath("$.path").isEqualTo("/api/v1/bookings")
-                .jsonPath("$.message").isNotEmpty()
-                .jsonPath("$.timestamp").isNotEmpty();
+        org.assertj.core.api.Assertions.assertThat(hit429).isTrue();
+
+        assertTooManyRequestsApiError(
+                webTestClient.post()
+                        .uri("/api/v1/bookings")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken)
+                        .exchange(),
+                "/api/v1/bookings",
+                "2"
+        );
 
         webTestClient.post()
                 .uri("/api/v1/bookings")
@@ -169,17 +165,25 @@ class GatewayRateLimiterIntegrationTest {
         }
         org.assertj.core.api.Assertions.assertThat(hit429).isTrue();
 
-        webTestClient.post()
-                .uri("/api/v1/auth/login")
-                .header("X-Forwarded-For", "10.0.0.5")
-                .exchange()
+        assertTooManyRequestsApiError(
+                webTestClient.post()
+                        .uri("/api/v1/auth/login")
+                        .header("X-Forwarded-For", "10.0.0.5")
+                        .exchange(),
+                "/api/v1/auth/login",
+                "2"
+        );
+    }
+
+    private void assertTooManyRequestsApiError(WebTestClient.ResponseSpec response, String expectedPath, String expectedBurst) {
+        response
                 .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
                 .expectHeader().valueEquals("X-RateLimit-Remaining", "0")
-                .expectHeader().valueEquals("X-RateLimit-Burst-Capacity", "2")
+                .expectHeader().valueEquals("X-RateLimit-Burst-Capacity", expectedBurst)
                 .expectBody()
                 .jsonPath("$.status").isEqualTo(429)
                 .jsonPath("$.error").isEqualTo("Too Many Requests")
-                .jsonPath("$.path").isEqualTo("/api/v1/auth/login")
+                .jsonPath("$.path").isEqualTo(expectedPath)
                 .jsonPath("$.message").isNotEmpty()
                 .jsonPath("$.timestamp").isNotEmpty();
     }
