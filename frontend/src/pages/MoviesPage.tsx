@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  Calendar,
-  Clock,
-  Film,
-  MapPin,
-  Search,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Calendar, Clock, Film, MapPin, Search, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
 import { Skeleton } from '../components/ui/Skeleton';
 import { ApiClientError, api } from '../lib/api';
 import {
@@ -39,7 +32,10 @@ function getReleaseYear(releaseDate: string): string | null {
 }
 
 function groupShowtimesByDateAndTheater(showtimes: ShowtimeResponse[]): DateGroup[] {
-  const dateMap = new Map<string, { dateLabel: string; theaters: Map<string, ShowtimeResponse[]> }>();
+  const dateMap = new Map<
+    string,
+    { dateLabel: string; theaters: Map<string, ShowtimeResponse[]> }
+  >();
 
   for (const showtime of showtimes) {
     const dateKey = formatCalendarDateKey(showtime.startTime) || 'unknown';
@@ -68,6 +64,23 @@ function groupShowtimesByDateAndTheater(showtimes: ShowtimeResponse[]): DateGrou
     }));
 }
 
+function ErrorBanner({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-4 py-3 text-sm text-[var(--status-danger)]"
+    >
+      <div className="flex items-center gap-2.5">
+        <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+        <span>{message}</span>
+      </div>
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
 export function MoviesPage() {
   const [movies, setMovies] = useState<MovieResponse[]>([]);
   const [moviesLoading, setMoviesLoading] = useState(true);
@@ -75,7 +88,7 @@ export function MoviesPage() {
   const [moviesReloadToken, setMoviesReloadToken] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
   const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
 
   const [showtimes, setShowtimes] = useState<ShowtimeResponse[]>([]);
@@ -166,13 +179,13 @@ export function MoviesPage() {
         unique.add(movie.genre.trim());
       }
     }
-    return ['All', ...Array.from(unique).sort((a, b) => a.localeCompare(b))];
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
   }, [movies]);
 
   const filteredMovies = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     return movies.filter((movie) => {
-      const matchesGenre = selectedGenre === 'All' || movie.genre.trim() === selectedGenre;
+      const matchesGenre = selectedGenre === null || movie.genre.trim() === selectedGenre;
       const matchesTitle =
         !normalizedQuery || movie.title.toLowerCase().includes(normalizedQuery);
       return matchesGenre && matchesTitle;
@@ -186,9 +199,10 @@ export function MoviesPage() {
 
   const handleClearFilters = useCallback(() => {
     setSearchQuery('');
-    setSelectedGenre('All');
+    setSelectedGenre(null);
   }, []);
 
+  const selectedReleaseYear = selectedMovie ? getReleaseYear(selectedMovie.releaseDate) : null;
   const nowMs = Date.now();
 
   return (
@@ -205,23 +219,35 @@ export function MoviesPage() {
 
         <div className="relative w-full sm:max-w-xs">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+            className="pointer-events-none absolute top-1/2 left-3.5 z-10 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          <input
+          <Input
             type="search"
             aria-label="Search movies"
             placeholder="Search movies by title..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] pr-3.5 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus-visible:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-10"
+            className="pl-10"
           />
         </div>
       </header>
 
-      {!moviesLoading && genres.length > 1 && (
+      {!moviesLoading && genres.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by genre">
+          <button
+            type="button"
+            aria-pressed={selectedGenre === null}
+            onClick={() => setSelectedGenre(null)}
+            className={`min-h-11 rounded-full border px-3.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-9 ${
+              selectedGenre === null
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            All
+          </button>
           {genres.map((genre) => {
             const active = selectedGenre === genre;
             return (
@@ -230,7 +256,7 @@ export function MoviesPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSelectedGenre(genre)}
-                className={`min-h-9 rounded-full border px-3.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] ${
+                className={`min-h-11 rounded-full border px-3.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-9 ${
                   active
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
@@ -244,29 +270,14 @@ export function MoviesPage() {
       )}
 
       {moviesError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-4 py-3 text-sm text-[var(--status-danger)]"
-        >
-          <div className="flex items-center gap-2.5">
-            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span>{moviesError}</span>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setMoviesReloadToken((n) => n + 1)}
-          >
-            Retry
-          </Button>
-        </div>
+        <ErrorBanner
+          message={moviesError}
+          onRetry={() => setMoviesReloadToken((n) => n + 1)}
+        />
       )}
 
       {selectedMovie && (
-        <section
-          role="region"
-          aria-label={`Showtimes for ${selectedMovie.title}`}
-        >
+        <section role="region" aria-label={`Showtimes for ${selectedMovie.title}`}>
           <Card padding="lg" className="border-[var(--border-strong)]">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
               <div>
@@ -278,9 +289,7 @@ export function MoviesPage() {
                 </div>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
                   {selectedMovie.durationMinutes} min
-                  {getReleaseYear(selectedMovie.releaseDate)
-                    ? ` · ${getReleaseYear(selectedMovie.releaseDate)}`
-                    : ''}
+                  {selectedReleaseYear ? ` · ${selectedReleaseYear}` : ''}
                 </p>
               </div>
               <Button
@@ -296,7 +305,7 @@ export function MoviesPage() {
 
             <div className="mt-5">
               {showtimesLoading ? (
-                <div className="flex flex-col gap-3">
+                <div aria-label="Loading showtimes" className="flex flex-col gap-3">
                   <Skeleton variant="text" className="h-5 w-40" />
                   <div className="flex flex-wrap gap-2">
                     <Skeleton variant="rect" className="h-14 w-36" />
@@ -305,22 +314,10 @@ export function MoviesPage() {
                   </div>
                 </div>
               ) : showtimesError ? (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-4 py-3 text-sm text-[var(--status-danger)]"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{showtimesError}</span>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setShowtimesReloadToken((n) => n + 1)}
-                  >
-                    Retry
-                  </Button>
-                </div>
+                <ErrorBanner
+                  message={showtimesError}
+                  onRetry={() => setShowtimesReloadToken((n) => n + 1)}
+                />
               ) : groupedShowtimes.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
                   <Calendar
@@ -360,12 +357,12 @@ export function MoviesPage() {
                             </div>
 
                             <div className="flex flex-wrap gap-2.5">
-                              {theaterGroup.showtimes.map((st) => {
-                                const isPast = new Date(st.startTime).getTime() <= nowMs;
+                              {theaterGroup.showtimes.map((showtime) => {
+                                const isPast = new Date(showtime.startTime).getTime() <= nowMs;
                                 return (
                                   <Link
-                                    key={st.id}
-                                    to={`/showtimes/${st.id}`}
+                                    key={showtime.id}
+                                    to={`/showtimes/${showtime.id}`}
                                     className={`flex min-h-11 flex-col justify-center rounded-lg border px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] ${
                                       isPast
                                         ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] opacity-70 hover:border-[var(--border-strong)]'
@@ -373,15 +370,15 @@ export function MoviesPage() {
                                     }`}
                                   >
                                     <span className="flex items-center gap-2 font-mono text-sm font-semibold tabular-nums">
-                                      <span>{formatTime(st.startTime)}</span>
+                                      <span>{formatTime(showtime.startTime)}</span>
                                       {isPast && (
-                                        <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-sans text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                                        <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 font-sans text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
                                           Ended
                                         </span>
                                       )}
                                     </span>
                                     <span className="mt-0.5 text-xs text-[var(--text-secondary)] tabular-nums">
-                                      {st.roomName} · {formatVnd(st.basePrice)}
+                                      {showtime.roomName} · {formatVnd(showtime.basePrice)}
                                     </span>
                                   </Link>
                                 );
@@ -454,12 +451,10 @@ export function MoviesPage() {
                   aria-hidden="true"
                   className="flex aspect-[2/3] w-full flex-col justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5"
                 >
-                  <div className="flex items-center justify-between">
-                    <Badge variant="neutral">{movie.genre}</Badge>
+                  <div className="flex items-center justify-end">
                     <Film
                       className="h-5 w-5 text-[var(--text-muted)] transition-colors group-hover:text-[var(--accent-primary)]"
                       strokeWidth={1.75}
-                      aria-hidden="true"
                     />
                   </div>
                   <div>
@@ -476,9 +471,14 @@ export function MoviesPage() {
 
                 <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                   <div>
-                    <h2 className="line-clamp-1 text-base font-semibold text-[var(--text-primary)]">
-                      {movie.title}
-                    </h2>
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="line-clamp-1 text-base font-semibold text-[var(--text-primary)]">
+                        {movie.title}
+                      </h2>
+                      <Badge variant="neutral" className="shrink-0">
+                        {movie.genre}
+                      </Badge>
+                    </div>
                     <div className="mt-1.5 flex items-center gap-3 text-xs text-[var(--text-secondary)]">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />

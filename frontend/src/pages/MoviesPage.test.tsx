@@ -213,4 +213,35 @@ describe('MoviesPage (/movies)', () => {
     await user.click(within(panel).getByRole('button', { name: /retry/i }));
     expect(await within(panel).findByText('CineFlow Landmark')).toBeInTheDocument();
   });
+
+  it('shows loading skeletons for movies and showtimes and renders empty catalog state', async () => {
+    const user = userEvent.setup();
+    let resolveMovies!: (res: Response) => void;
+    let resolveShowtimes!: (res: Response) => void;
+
+    fetchMock.mockImplementationOnce(
+      () => new Promise<Response>((resolve) => { resolveMovies = resolve; })
+    );
+
+    const { unmount } = renderMoviesApp();
+    expect(screen.getByLabelText('Loading movies')).toBeInTheDocument();
+
+    resolveMovies(jsonResponse(SAMPLE_MOVIES));
+    expect(await screen.findByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument();
+
+    fetchMock.mockImplementationOnce(
+      () => new Promise<Response>((resolve) => { resolveShowtimes = resolve; })
+    );
+    await user.click(screen.getByRole('button', { name: /dune: part two/i }));
+    expect(screen.getByLabelText('Loading showtimes')).toBeInTheDocument();
+
+    resolveShowtimes(jsonResponse(SAMPLE_SHOWTIMES));
+    expect(await screen.findByText('CineFlow Landmark')).toBeInTheDocument();
+    unmount();
+
+    // Empty catalog []
+    fetchMock.mockResolvedValueOnce(jsonResponse([]));
+    renderMoviesApp();
+    expect(await screen.findByText(/no movies available/i)).toBeInTheDocument();
+  });
 });
