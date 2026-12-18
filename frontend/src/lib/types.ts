@@ -37,6 +37,28 @@ export interface CreateBookingRequest {
   seatIds: number[];
 }
 
+export type PaymentStatus = 'SUCCESS' | 'FAILED' | 'REFUNDED';
+export type MockPaymentOutcome = 'SUCCESS' | 'FAILED';
+
+export interface CreatePaymentRequest {
+  bookingId: string;
+  amount: number;
+  simulateOutcome: MockPaymentOutcome;
+  failureReason: string | null;
+}
+
+export interface PaymentResponse {
+  paymentId: string;
+  bookingId: string;
+  userId: number;
+  idempotencyKey: string;
+  amount: number;
+  status: PaymentStatus;
+  failureReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MovieResponse {
   id: number;
   title: string;

@@ -7,6 +7,7 @@ import { ToastProvider, useToast } from './components/ui/Toast';
 import { configureApiHandlers } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
+import { CheckoutPage } from './pages/CheckoutPage';
 import { LoginPage } from './pages/LoginPage';
 import { MoviesPage } from './pages/MoviesPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
@@ -63,11 +64,7 @@ export function AppRoutes() {
           path="/bookings/:bookingId/pay"
           element={
             <ProtectedRoute>
-              <PlaceholderPage
-                title="Booking Checkout"
-                phase="Phase B"
-                description="Complete Payment before your 10-minute Seat Hold expires."
-              />
+              <CheckoutPage />
             </ProtectedRoute>
           }
         />
