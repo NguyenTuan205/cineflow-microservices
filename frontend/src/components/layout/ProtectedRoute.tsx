@@ -28,7 +28,7 @@ export function ProtectedRoute({ requiredRole, children }: ProtectedRouteProps) 
         <h1 className="mt-2 text-xl font-semibold text-[var(--text-primary)]">Access Denied</h1>
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
           This area requires the <span className="font-mono font-medium text-[var(--text-primary)]">{requiredRole}</span>{' '}
-          Role. Your current session does not have permission to view this page.
+          Role. Your current User does not hold the required Role to view this page.
         </p>
         <Link
           to="/movies"

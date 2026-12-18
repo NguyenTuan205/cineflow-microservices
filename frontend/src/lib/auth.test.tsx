@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -302,5 +303,45 @@ describe('AuthContext and ProtectedRoute', () => {
 
     expect(screen.getByText('Admin Console')).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('attaches Bearer token to child useEffect API requests on hydrated reload', async () => {
+    sessionStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({ accessToken: 'hydrated-jwt', user: CUSTOMER_USER })
+    );
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ ...CUSTOMER_USER, createdAt: '2026-12-01T00:00:00Z' });
+      }
+      return jsonResponse({ items: [] });
+    });
+
+    function ChildBookingsLoader() {
+      useEffect(() => {
+        api.get('/api/v1/bookings').catch(() => undefined);
+      }, []);
+      return <div>Loading Bookings</div>;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/bookings']}>
+        <AuthProvider>
+          <ChildBookingsLoader />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      const bookingsCall = fetchMock.mock.calls.find(([url]) =>
+        String(url).endsWith('/api/v1/bookings')
+      );
+      expect(bookingsCall).toBeDefined();
+      expect(new Headers(bookingsCall?.[1]?.headers).get('Authorization')).toBe(
+        'Bearer hydrated-jwt'
+      );
+    });
   });
 });

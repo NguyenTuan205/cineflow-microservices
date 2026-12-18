@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -62,6 +63,18 @@ function isValidUserSummary(value: unknown): value is UserSummary {
   );
 }
 
+function normalizeSession(accessToken: string, user: UserSummary): AuthSession {
+  return {
+    accessToken,
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+    },
+  };
+}
+
 function readStoredSession(): AuthSession | null {
   try {
     const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
@@ -77,15 +90,7 @@ function readStoredSession(): AuthSession | null {
       isValidUserSummary((parsed as Record<string, unknown>).user)
     ) {
       const record = parsed as { accessToken: string; user: UserSummary };
-      return {
-        accessToken: record.accessToken,
-        user: {
-          id: record.user.id,
-          email: record.user.email,
-          fullName: record.user.fullName,
-          role: record.user.role,
-        },
-      };
+      return normalizeSession(record.accessToken, record.user);
     }
     sessionStorage.removeItem(AUTH_STORAGE_KEY);
     return null;
@@ -117,34 +122,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const locationRef = useRef(location);
   locationRef.current = location;
 
-  const login = useCallback((nextSession: AuthSession) => {
-    const normalized: AuthSession = {
-      accessToken: nextSession.accessToken,
-      user: {
-        id: nextSession.user.id,
-        email: nextSession.user.email,
-        fullName: nextSession.user.fullName,
-        role: nextSession.user.role,
-      },
-    };
-    sessionRef.current = normalized;
-    writeStoredSession(normalized);
-    setSession(normalized);
+  const applySession = useCallback((nextSession: AuthSession | null) => {
+    sessionRef.current = nextSession;
+    if (nextSession) {
+      writeStoredSession(nextSession);
+    } else {
+      clearStoredSession();
+    }
+    setSession(nextSession);
   }, []);
+
+  const login = useCallback(
+    (nextSession: AuthSession) => {
+      applySession(normalizeSession(nextSession.accessToken, nextSession.user));
+    },
+    [applySession]
+  );
 
   const logout = useCallback(() => {
-    sessionRef.current = null;
-    clearStoredSession();
-    setSession(null);
-  }, []);
+    applySession(null);
+  }, [applySession]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     return configureApiHandlers({
       getAccessToken: () => sessionRef.current?.accessToken ?? null,
       onUnauthorized: () => {
-        sessionRef.current = null;
-        clearStoredSession();
-        setSession(null);
+        applySession(null);
 
         const current = locationRef.current;
         if (current.pathname !== '/login') {
@@ -152,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     });
-  }, [navigate]);
+  }, [applySession, navigate]);
 
   useEffect(() => {
     const initialToken = sessionRef.current?.accessToken;
@@ -168,18 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted || sessionRef.current?.accessToken !== initialToken) {
           return;
         }
-        const refreshed: AuthSession = {
-          accessToken: initialToken,
-          user: {
-            id: me.id,
-            email: me.email,
-            fullName: me.fullName,
-            role: me.role,
-          },
-        };
-        sessionRef.current = refreshed;
-        writeStoredSession(refreshed);
-        setSession(refreshed);
+        applySession(normalizeSession(initialToken, me));
       })
       .catch(() => {
         // 401 is handled centrally by onUnauthorized; ignore transient network errors on background refresh
@@ -188,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [applySession]);
 
   return (
     <AuthContext.Provider
