@@ -1,8 +1,9 @@
-import { Film, LogOut } from 'lucide-react';
+import { Film, LogOut, Moon, Sun } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
+import { useTheme } from '../../lib/theme';
 import { RoleBadge } from '../ui/Badge';
-import { Button } from '../ui/Button';
+import { Button, buttonClasses } from '../ui/Button';
 
 function navLinkClass({ isActive }: { isActive: boolean }): string {
   const base =
@@ -14,6 +15,8 @@ function navLinkClass({ isActive }: { isActive: boolean }): string {
 
 export function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
 
   return (
     <header className="sticky top-0 z-40 h-16 border-b border-[var(--border-subtle)] bg-[var(--bg-navbar)] backdrop-blur-sm">
@@ -50,6 +53,20 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] sm:h-9 sm:w-9"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+
           {isAuthenticated && user ? (
             <>
               <div className="hidden items-center gap-2 sm:flex">
@@ -69,16 +86,10 @@ export function Navbar() {
             </>
           ) : (
             <>
-              <Link
-                to="/login"
-                className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] sm:min-h-10"
-              >
+              <Link to="/login" className={buttonClasses({ variant: 'ghost', size: 'md' })}>
                 Sign In
               </Link>
-              <Link
-                to="/register"
-                className="inline-flex min-h-11 items-center rounded-lg bg-[var(--accent-primary)] px-4 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] sm:min-h-10"
-              >
+              <Link to="/register" className={buttonClasses({ variant: 'primary', size: 'md' })}>
                 Register
               </Link>
             </>

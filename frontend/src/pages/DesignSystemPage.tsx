@@ -30,7 +30,7 @@ export default function DesignSystemPage() {
           Design System
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Interactive showcase of Phase A UI primitives in Dark Mode.
+          Interactive showcase of CineFlow UI primitives in Dark &amp; Light Mode.
         </p>
       </div>
 

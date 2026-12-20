@@ -91,7 +91,7 @@ export function Modal({ open, onClose, title, description, children, footer }: M
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] p-4"
     >
       <div
         ref={dialogRef}
@@ -100,7 +100,7 @@ export function Modal({ open, onClose, title, description, children, footer }: M
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className="w-full max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-sm focus:outline-none"
+        className="w-full max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-overlay)] focus:outline-none"
       >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] px-5 py-4">
           <div>

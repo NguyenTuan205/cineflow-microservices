@@ -31,8 +31,10 @@
   --status-danger: #F43F5E;
   --status-danger-soft: rgba(244, 63, 94, 0.14);
 
-  /* Navbar backdrop */
+  /* Navbar backdrop & floating overlays */
   --bg-navbar: rgba(11, 15, 23, 0.92);
+  --bg-backdrop: rgba(0, 0, 0, 0.65);
+  --shadow-overlay: none;
 
   /* Showtime Seat States */
   --seat-available-bg: #162032;
@@ -75,8 +77,10 @@
   --status-danger: #DC2626;
   --status-danger-soft: rgba(220, 38, 38, 0.10);
 
-  /* Navbar backdrop */
+  /* Navbar backdrop & floating overlays */
   --bg-navbar: rgba(250, 250, 250, 0.94);
+  --bg-backdrop: rgba(9, 9, 11, 0.45);
+  --shadow-overlay: 0 10px 25px -5px rgba(9, 9, 11, 0.08), 0 4px 10px -4px rgba(9, 9, 11, 0.04);
 
   /* Showtime Seat States */
   --seat-available-bg: #FFFFFF;

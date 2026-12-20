@@ -6,7 +6,7 @@ import { AppRoutes } from './App';
 import { ToastProvider } from './components/ui/Toast';
 import { AUTH_STORAGE_KEY, AuthProvider, type UserSummary } from './lib/auth';
 import { resetApiHandlers } from './lib/api';
-import { ThemeProvider, useTheme } from './lib/theme';
+import { THEME_STORAGE_KEY, ThemeProvider, useTheme } from './lib/theme';
 
 function ThemeProbe() {
   const { theme, toggleTheme } = useTheme();
@@ -53,6 +53,7 @@ describe('AppShell, Navbar, and Routing', () => {
 
   beforeEach(() => {
     document.documentElement.classList.remove('light');
+    localStorage.clear();
     sessionStorage.clear();
     resetApiHandlers();
     vi.stubGlobal('fetch', fetchMock);
@@ -61,6 +62,7 @@ describe('AppShell, Navbar, and Routing', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     fetchMock.mockReset();
+    localStorage.clear();
     sessionStorage.clear();
     resetApiHandlers();
   });
@@ -159,6 +161,31 @@ describe('AppShell, Navbar, and Routing', () => {
     expect(await screen.findByRole('heading', { name: 'Design System' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Buttons' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Countdown Timer' })).toBeInTheDocument();
+  });
+
+  it('toggles between Dark and Light mode from the Navbar button and persists choice', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    renderApp(['/movies']);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const toLightButton = screen.getByRole('button', { name: 'Switch to light mode' });
+    expect(document.documentElement).not.toHaveClass('light');
+
+    await user.click(toLightButton);
+    expect(document.documentElement).toHaveClass('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+
+    const toDarkButton = screen.getByRole('button', { name: 'Switch to dark mode' });
+    await user.click(toDarkButton);
+    expect(document.documentElement).not.toHaveClass('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
   });
 
   it('syncs the .light class on documentElement when theme toggles', async () => {

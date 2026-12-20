@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { buildLoginUrl, useAuth, type UserRole } from '../../lib/auth';
+import { buttonClasses } from '../ui/Button';
 
 interface ProtectedRouteProps {
   requiredRole?: UserRole;
@@ -32,7 +33,7 @@ export function ProtectedRoute({ requiredRole, children }: ProtectedRouteProps) 
         </p>
         <Link
           to="/movies"
-          className="mt-6 inline-flex h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-5 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] sm:h-10"
+          className={buttonClasses({ variant: 'primary', size: 'md', className: 'mt-6 px-5' })}
         >
           Back to Movies
         </Link>

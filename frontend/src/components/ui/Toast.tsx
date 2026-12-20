@@ -116,7 +116,7 @@ export function ToastProvider({ children, defaultDurationMs = 5000 }: ToastProvi
             <div
               key={toast.id}
               role={isAlert ? 'alert' : 'status'}
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-primary)] shadow-sm ${border}`}
+              className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-primary)] shadow-[var(--shadow-overlay)] ${border}`}
             >
               <Icon
                 className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`}
