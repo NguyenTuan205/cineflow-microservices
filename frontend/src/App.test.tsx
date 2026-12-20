@@ -126,19 +126,27 @@ describe('AppShell, Navbar, and Routing', () => {
       AUTH_STORAGE_KEY,
       JSON.stringify({ accessToken: 'admin-jwt', user: ADMIN_USER })
     );
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ ...ADMIN_USER, createdAt: '2026-12-01T00:00:00Z' }), {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return new Response(JSON.stringify({ ...ADMIN_USER, createdAt: '2026-12-01T00:00:00Z' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify([]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      })
-    );
+      });
+    });
 
     const { unmount } = renderApp(['/admin']);
     expect(screen.getByRole('link', { name: 'Admin' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Admin Console' })).toBeInTheDocument();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     unmount();
 
+    fetchMock.mockReset();
     sessionStorage.setItem(
       AUTH_STORAGE_KEY,
       JSON.stringify({ accessToken: 'customer-jwt', user: CUSTOMER_USER })
@@ -152,7 +160,7 @@ describe('AppShell, Navbar, and Routing', () => {
 
     renderApp(['/admin']);
     expect(screen.getByRole('heading', { name: /access denied/i })).toBeInTheDocument();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 
   it('renders the DEV /design-system showcase page with all primitives', async () => {

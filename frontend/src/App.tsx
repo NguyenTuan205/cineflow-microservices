@@ -7,11 +7,11 @@ import { ToastProvider, useToast } from './components/ui/Toast';
 import { configureApiHandlers } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
+import { AdminPage } from './pages/AdminPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { LoginPage } from './pages/LoginPage';
 import { MoviesPage } from './pages/MoviesPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ShowtimeSeatPage } from './pages/ShowtimeSeatPage';
 
 const DesignSystemPage = import.meta.env.DEV
@@ -69,11 +69,7 @@ export function AppRoutes() {
           path="/admin"
           element={
             <ProtectedRoute requiredRole="ADMIN">
-              <PlaceholderPage
-                title="Admin Console"
-                phase="Phase C"
-                description="Manage movies, theaters, screen rooms, and showtimes."
-              />
+              <AdminPage />
             </ProtectedRoute>
           }
         />

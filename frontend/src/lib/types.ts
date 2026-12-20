@@ -59,6 +59,13 @@ export interface PaymentResponse {
   updatedAt: string;
 }
 
+export interface MovieRequest {
+  title: string;
+  durationMinutes: number;
+  genre: string;
+  releaseDate: string;
+}
+
 export interface MovieResponse {
   id: number;
   title: string;
