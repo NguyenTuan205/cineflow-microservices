@@ -98,6 +98,13 @@ export interface ScreenRoomResponse {
   totalSeats: number;
 }
 
+export interface ShowtimeRequest {
+  movieId: number;
+  roomId: number;
+  startTime: string;
+  basePrice: number;
+}
+
 export interface ShowtimeResponse {
   id: number;
   movieId: number;
