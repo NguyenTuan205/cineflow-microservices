@@ -91,6 +91,12 @@ services:
       timeout: 5s
       retries: 10
       start_period: 25s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./auth-service/src
+        - action: rebuild
+          path: ./auth-service/pom.xml
 
   showtime-service:
     build:
@@ -122,6 +128,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 25s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./showtime-service/src
+        - action: rebuild
+          path: ./showtime-service/pom.xml
+        - action: rebuild
+          path: ./common-events/src
 
   booking-service:
     build:
@@ -156,6 +170,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 25s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./booking-service/src
+        - action: rebuild
+          path: ./booking-service/pom.xml
+        - action: rebuild
+          path: ./common-events/src
 
   payment-service:
     build:
@@ -187,6 +209,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 25s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./payment-service/src
+        - action: rebuild
+          path: ./payment-service/pom.xml
+        - action: rebuild
+          path: ./common-events/src
 
   notification-service:
     build:
@@ -208,6 +238,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./notification-service/src
+        - action: rebuild
+          path: ./notification-service/pom.xml
+        - action: rebuild
+          path: ./common-events/src
 
   api-gateway:
     build:
@@ -252,6 +290,12 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./api-gateway/src
+        - action: rebuild
+          path: ./api-gateway/pom.xml
 
   frontend:
     build:
@@ -272,6 +316,14 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./frontend/src
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/index.html
 
 volumes:
   postgres_data:

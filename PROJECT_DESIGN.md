@@ -44,6 +44,7 @@ flowchart LR
 | **Payment Service** | Handles mock `Payment` requests (`SUCCESS` / `FAILED`) and prevents double charges with `Idempotency-Key`. | Idempotency Key (DB unique constraint), Kafka |
 | **Notification Service** | Stateless Kafka consumer that creates simulated ticket notices when a `Booking` is confirmed. | Stateless Kafka Consumer, In-Memory Store |
 | **Common Events** | Shared immutable event records and Kafka topic names. Contains no entities or business logic. | Java Records |
+| **Frontend** | Consumer cinema UI (editorial Landing Page with 3D hero & Spotlight, live `Seat` map, checkout countdown, QR tickets, Dark/Light mode) and `ADMIN` console. | React 19, TypeScript, Vite, Tailwind CSS v4, Three.js, Nginx |
 
 ---
 
@@ -103,6 +104,8 @@ erDiagram
         int duration_minutes
         string genre
         date release_date
+        string poster_url "Nullable (2:3 poster)"
+        string backdrop_url "Nullable (16:9 backdrop)"
     }
 
     SHOWTIMES {
@@ -248,4 +251,5 @@ sequenceDiagram
 * **Messaging:** Apache Kafka (KRaft mode), Spring Kafka
 * **Security:** Spring Security, HS256 JWT
 * **Testing:** JUnit 5, Awaitility, Testcontainers (PostgreSQL, Redis, Kafka), Cross-Service E2E Suite
-* **Containers & Docs:** Docker multi-stage builds, Docker Compose, OpenAPI / Swagger 3
+* **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Three.js (procedural 3D hero), Vitest, Nginx
+* **Containers & Docs:** Docker multi-stage builds, Docker Compose (`develop.watch` + `docker-compose.dev.yml` HMR), OpenAPI / Swagger 3

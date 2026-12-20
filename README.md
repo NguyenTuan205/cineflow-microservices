@@ -51,12 +51,13 @@ cineflow-microservices/
 ├── payment-service/       # Mock Payment handling, Idempotency-Key
 ├── notification-service/  # Stateless Kafka consumer for ticket notices
 ├── common-events/         # Shared Java record event contracts & topic names
-├── frontend/              # React 19 + TypeScript + Vite SPA (Dark/Light, Three.js hero, Admin Console)
+├── frontend/              # React 19 + TypeScript + Vite SPA (Editorial Landing Page, Three.js hero, Dark/Light, Admin Console)
 ├── e2e-tests/             # Cross-service Testcontainers E2E suite (Postgres, Redis, Kafka)
 ├── infra/
 │   ├── postgres/          # Multi-database init script (4 separate DBs)
-│   └── seed-demo.ps1      # Idempotent PowerShell demo catalog seeder (20 movies, 3 theaters, 180 showtimes)
-├── docker-compose.yml     # Full-stack & infrastructure-only Compose setup
+│   └── seed-demo.ps1      # Idempotent PowerShell demo seeder (30 movies with posters/backdrops, 3 theaters, 180 showtimes)
+├── docker-compose.yml     # Full-stack Compose setup with develop.watch auto-rebuild rules
+├── docker-compose.dev.yml # Dev override for instant Frontend Vite HMR (:5173)
 └── PROJECT_DESIGN.md      # System architecture, ERD, and flow diagrams
 ```
 
@@ -94,21 +95,27 @@ This builds multi-stage Docker images for all 6 microservices plus the Nginx fro
 - **Kafka (host listener):** `localhost:9092` (containers communicate internally via `kafka:29092`)
 - **Zipkin UI:** `http://localhost:9411`
 
-### Seed Demo Catalog & Local Frontend Development
+### Seed Demo Catalog & Hot Reload Development
 
-Populate sample Movies, Theaters, Screen Rooms, and Showtimes (idempotent):
+Populate 30 sample Movies (with curated `posterUrl` & `backdropUrl` imagery), 3 Theaters, 9 Screen Rooms, and 180 upcoming Showtimes (idempotent — automatically backfills missing media URLs on re-run):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File infra/seed-demo.ps1
 ```
 
-To run the frontend locally with Vite HMR against `API Gateway` (`http://localhost:8086`):
+- **Auto-rebuild any service on save (Docker Compose Watch):**
+  ```bash
+  docker compose up --watch
+  ```
+  Watches `src/` & `pom.xml` of all 6 Java services (plus `common-events/src` and `frontend/src`) and rebuilds only the changed service automatically.
+- **Instant Frontend HMR (Vite Dev Server on `:5173`):**
+  ```bash
+  # Native local (fastest on Windows):
+  cd frontend && npm install && npm run dev
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+  # Or inside Docker via dev override:
+  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d frontend
+  ```
 
 ### Inspecting End-to-End Saga Traces in Zipkin
 
@@ -173,18 +180,22 @@ All public requests go through `API Gateway` (`http://localhost:8086`):
 
 All tests below were executed against real **PostgreSQL 16**, **Redis 7**, and **Apache Kafka** containers via **Testcontainers** (`./mvnw test -o` with local Redis running for `api-gateway` health check):
 
-### Full Maven Reactor Suite (`152` tests, `0` failures, `0` errors, `0` skipped — `03:46 min`)
+### Full Maven Reactor Suite (`162` tests, `0` failures, `0` errors, `0` skipped)
 
 | Module | Tests Run | Passed | Time | Scope |
 | :--- | :---: | :---: | :---: | :--- |
 | `common-events` | 36 | 36 | 2.140 s | Event serialization, topic & DLT naming |
 | `api-gateway` | 11 | 11 | 18.193 s | JWT verification, RBAC, `/internal/**` block, CORS, Redis rate limiter (`429`/fail-open), W3C `traceparent` |
 | `auth-service` | 9 | 9 | 13.843 s | Registration, login, admin seed, `/auth/me` |
-| `showtime-service` | 20 | 20 | 34.805 s | Catalog CRUD, `@Version` holds, Redis cache, Kafka DLQ |
+| `showtime-service` | 30 | 30 | 35.396 s | Catalog CRUD + poster/backdrop media URLs, `@Version` holds, Redis cache, Kafka DLQ |
 | `booking-service` | 40 | 40 | 50.307 s | MultiLock concurrency, fail-open, expiry + Observation, anti-hoarding, Outbox `traceparent`, DLT |
 | `payment-service` | 21 | 21 | 34.797 s | `Idempotency-Key` concurrency, Outbox `traceparent`, refunds, DLT |
 | `notification-service` | 6 | 6 | 22.120 s | Ticket/cancellation/refund consumers & DLT |
 | `e2e-tests` | 9 | 9 | 49.457 s | Full 6-service in-JVM E2E suite (Saga, concurrency, rate limiting `429`, end-to-end `traceId`) |
+
+### Frontend Test Suite (`109` Vitest tests across `22` files, `0` failures)
+
+Covers `LandingPage` (Hero 3D fallback, Featured Spotlight auto-slide & controls, Now Showing poster marquee, Upcoming Showtimes, Our Theaters), `<MoviePoster>`, `MoviesPage`, `ShowtimeSeatPage` (dynamic seat matrix, 8-seat limit, `409` conflict recovery), `CheckoutPage` (countdown, `Idempotency-Key` retry), `MyBookingsPage` (QR ticket), `AdminPage` (Movies + media URL preview, Theaters/Rooms, Showtimes), `ThemeProvider` (Dark/Light), and `CinemaHeroCanvas`.
 
 ### Key Concurrency & E2E Benchmarks (Measured)
 
@@ -206,4 +217,7 @@ docker compose up -d redis --wait
 
 # Run only the cross-service E2E suite
 ./mvnw test -pl e2e-tests
+
+# Run the frontend typecheck, unit/integration tests, and production build
+cd frontend && npm run typecheck && npm test && npm run build
 ```

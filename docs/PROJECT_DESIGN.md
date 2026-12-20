@@ -111,7 +111,9 @@ erDiagram
         string title
         int duration_minutes
         string genre
-        datetime release_date
+        date release_date
+        string poster_url "Nullable (2:3 poster)"
+        string backdrop_url "Nullable (16:9 banner)"
     }
 
     SHOWTIMES {
@@ -251,10 +253,8 @@ sequenceDiagram
     else Thanh toán Thất bại
         P->>K: 8b. Publish "payment.failed"
         K->>B: Consume "payment.failed"
-        B->>B: Update Booking -> CANCELLED + Outbox
-        B->>K: 9c. Publish "booking.cancelled"
-        K->>S: Consume "booking.cancelled" -> Nhả ghế về AVAILABLE
-        K->>N: Consume "booking.cancelled" -> Thông báo hủy đơn
+        B->>B: Giữ nguyên PENDING (ADR-0004: cho phép retry trong 10p hold)
+        Note over U,B: User có thể bấm New Payment Attempt hoặc Cancel Booking thủ công
     end
 ```
 
@@ -311,4 +311,5 @@ sequenceDiagram
 * **Resilience:** Resilience4j (Circuit Breaker, Timeout, Retry khi gọi đồng bộ giữa các service)
 * **Observability:** Spring Boot Actuator, Micrometer Tracing, Zipkin
 * **Testing:** JUnit 5, Mockito, Testcontainers
-* **DevOps:** Docker, Docker Compose, Swagger / OpenAPI 3
+* **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Three.js (procedural 3D hero), Vitest, Nginx
+* **DevOps:** Docker, Docker Compose (`develop.watch` + `docker-compose.dev.yml` HMR), Flyway, Swagger / OpenAPI 3
