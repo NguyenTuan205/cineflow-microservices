@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { Skeleton } from './components/ui/Skeleton';
@@ -9,6 +9,7 @@ import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 import { AdminPage } from './pages/AdminPage';
 import { CheckoutPage } from './pages/CheckoutPage';
+import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { MoviesPage } from './pages/MoviesPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
@@ -44,7 +45,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route path="/" element={<Navigate to="/movies" replace />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/movies" element={<MoviesPage />} />
         <Route path="/showtimes/:showtimeId" element={<ShowtimeSeatPage />} />
         <Route path="/login" element={<LoginPage mode="login" />} />

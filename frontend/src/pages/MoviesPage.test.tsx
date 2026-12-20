@@ -244,4 +244,19 @@ describe('MoviesPage (/movies)', () => {
     renderMoviesApp();
     expect(await screen.findByText(/no movies available/i)).toBeInTheDocument();
   });
+
+  it('auto-opens the inline Showtime panel when navigated to /movies?movieId=<id>', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/v1/showtimes?movieId=1')) {
+        return jsonResponse(SAMPLE_SHOWTIMES);
+      }
+      return jsonResponse(SAMPLE_MOVIES);
+    });
+
+    renderMoviesApp(['/movies?movieId=1']);
+
+    const panel = await screen.findByRole('region', { name: /showtimes for dune: part two/i });
+    expect(await within(panel).findByText('CineFlow Landmark')).toBeInTheDocument();
+  });
 });

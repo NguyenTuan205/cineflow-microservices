@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,7 @@ describe('AppShell, Navbar, and Routing', () => {
     resetApiHandlers();
   });
 
-  it('defaults to dark mode, redirects / to /movies, and shows guest Navbar controls', async () => {
+  it('defaults to dark mode, renders LandingPage at /, and shows guest Navbar controls', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify([]), {
         status: 200,
@@ -78,12 +78,14 @@ describe('AppShell, Navbar, and Routing', () => {
     renderApp(['/']);
 
     expect(document.documentElement).not.toHaveClass('light');
-    expect(screen.getByRole('heading', { name: 'Movies' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Movies' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign In' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'My Bookings' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'CineFlow' })).toHaveAttribute('href', '/');
+    expect(within(header).getByRole('link', { name: 'Movies' })).toHaveAttribute('href', '/movies');
+    expect(within(header).getByRole('link', { name: 'Sign In' })).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Register' })).toBeInTheDocument();
+    expect(within(header).queryByRole('link', { name: 'My Bookings' })).not.toBeInTheDocument();
+    expect(within(header).queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 

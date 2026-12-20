@@ -23,8 +23,8 @@ export function Navbar() {
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-6">
           <Link
-            to="/movies"
-            className="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-[var(--text-primary)]"
+            to="/"
+            className="inline-flex min-h-11 items-center gap-2 text-base font-semibold tracking-tight text-[var(--text-primary)]"
           >
             <Film className="h-5 w-5 text-[var(--accent-primary)]" strokeWidth={1.75} aria-hidden="true" />
             <span>CineFlow</span>

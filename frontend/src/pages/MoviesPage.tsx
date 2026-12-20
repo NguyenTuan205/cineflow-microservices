@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Calendar, Clock, Film, MapPin, Search, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -87,9 +87,35 @@ export function MoviesPage() {
   const [moviesError, setMoviesError] = useState<string | null>(null);
   const [moviesReloadToken, setMoviesReloadToken] = useState(0);
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
-  const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
+
+  const rawMovieId = searchParams.get('movieId');
+  const selectedMovieId =
+    rawMovieId && /^[1-9]\d*$/.test(rawMovieId) ? Number(rawMovieId) : null;
+
+  const setSelectedMovieId = useCallback(
+    (next: number | null | ((current: number | null) => number | null)) => {
+      setSearchParams(
+        (prev) => {
+          const currentRaw = prev.get('movieId');
+          const currentId =
+            currentRaw && /^[1-9]\d*$/.test(currentRaw) ? Number(currentRaw) : null;
+          const resolved = typeof next === 'function' ? next(currentId) : next;
+          const updated = new URLSearchParams(prev);
+          if (resolved === null) {
+            updated.delete('movieId');
+          } else {
+            updated.set('movieId', String(resolved));
+          }
+          return updated;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
 
   const [showtimes, setShowtimes] = useState<ShowtimeResponse[]>([]);
   const [showtimesLoading, setShowtimesLoading] = useState(false);
