@@ -12,6 +12,8 @@ public record MovieResponse(
         Integer durationMinutes,
         String genre,
         LocalDate releaseDate,
+        String posterUrl,
+        String backdropUrl,
         OffsetDateTime createdAt
 ) {
     public static MovieResponse from(Movie movie) {
@@ -21,6 +23,8 @@ public record MovieResponse(
                 movie.getDurationMinutes(),
                 movie.getGenre(),
                 movie.getReleaseDate(),
+                movie.getPosterUrl(),
+                movie.getBackdropUrl(),
                 TimeZoneConfig.toVietnamTime(movie.getCreatedAt())
         );
     }

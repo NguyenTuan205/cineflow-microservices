@@ -41,6 +41,12 @@ public class Movie {
     @Column(name = "release_date", nullable = false)
     private LocalDate releaseDate;
 
+    @Column(name = "poster_url", length = 1000)
+    private String posterUrl;
+
+    @Column(name = "backdrop_url", length = 1000)
+    private String backdropUrl;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

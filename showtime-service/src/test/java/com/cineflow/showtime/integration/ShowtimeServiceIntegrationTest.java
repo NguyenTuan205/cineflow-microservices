@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -229,6 +230,54 @@ class ShowtimeServiceIntegrationTest extends AbstractIntegrationTest {
                 showtime.id()
         );
         assertThat(bookedConflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void shouldPersistUpdateAndValidateMovieMediaUrls() {
+        MovieResponse legacyCreated = restTemplate.postForObject(
+                "/api/v1/movies",
+                new MovieRequest("Legacy Film", 120, "Drama", LocalDate.of(2024, 1, 15)),
+                MovieResponse.class
+        );
+        assertThat(legacyCreated).isNotNull();
+        assertThat(legacyCreated.posterUrl()).isNull();
+        assertThat(legacyCreated.backdropUrl()).isNull();
+
+        ResponseEntity<MovieResponse> updated = restTemplate.exchange(
+                "/api/v1/movies/{id}",
+                HttpMethod.PUT,
+                new HttpEntity<>(new MovieRequest(
+                        "Legacy Film",
+                        120,
+                        "Drama",
+                        LocalDate.of(2024, 1, 15),
+                        "  https://image.tmdb.org/t/p/w500/legacy-poster.jpg  ",
+                        "https://image.tmdb.org/t/p/w1280/legacy-backdrop.jpg"
+                )),
+                MovieResponse.class,
+                legacyCreated.id()
+        );
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(updated.getBody()).isNotNull();
+        assertThat(updated.getBody().posterUrl()).isEqualTo("https://image.tmdb.org/t/p/w500/legacy-poster.jpg");
+        assertThat(updated.getBody().backdropUrl()).isEqualTo("https://image.tmdb.org/t/p/w1280/legacy-backdrop.jpg");
+
+        MovieResponse fetched = restTemplate.getForObject(
+                "/api/v1/movies/{id}",
+                MovieResponse.class,
+                legacyCreated.id()
+        );
+        assertThat(fetched).isNotNull();
+        assertThat(fetched.posterUrl()).isEqualTo("https://image.tmdb.org/t/p/w500/legacy-poster.jpg");
+        assertThat(fetched.backdropUrl()).isEqualTo("https://image.tmdb.org/t/p/w1280/legacy-backdrop.jpg");
+
+        String tooLongUrl = "https://example.com/" + "x".repeat(985);
+        ResponseEntity<String> invalid = restTemplate.postForEntity(
+                "/api/v1/movies",
+                new MovieRequest("Too Long", 100, "Drama", LocalDate.of(2024, 1, 15), tooLongUrl, null),
+                String.class
+        );
+        assertThat(invalid.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     private ShowtimeResponse createSampleShowtime(String title, int duration, String roomName, BigDecimal basePrice) {

@@ -24,12 +24,8 @@ public class MovieService {
     @Transactional
     @CacheEvict(cacheNames = RedisCacheConfig.CACHE_MOVIES, allEntries = true)
     public MovieResponse create(MovieRequest request) {
-        Movie movie = Movie.builder()
-                .title(request.title().trim())
-                .durationMinutes(request.durationMinutes())
-                .genre(request.genre().trim())
-                .releaseDate(request.releaseDate())
-                .build();
+        Movie movie = new Movie();
+        applyRequest(movie, request);
         return MovieResponse.from(movieRepository.save(movie));
     }
 
@@ -56,10 +52,7 @@ public class MovieService {
     })
     public MovieResponse update(Long id, MovieRequest request) {
         Movie movie = findMovieOrThrow(id);
-        movie.setTitle(request.title().trim());
-        movie.setDurationMinutes(request.durationMinutes());
-        movie.setGenre(request.genre().trim());
-        movie.setReleaseDate(request.releaseDate());
+        applyRequest(movie, request);
         return MovieResponse.from(movieRepository.save(movie));
     }
 
@@ -78,5 +71,22 @@ public class MovieService {
     private Movie findMovieOrThrow(Long id) {
         return movieRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Movie not found with id: " + id));
+    }
+
+    private void applyRequest(Movie movie, MovieRequest request) {
+        movie.setTitle(request.title().trim());
+        movie.setDurationMinutes(request.durationMinutes());
+        movie.setGenre(request.genre().trim());
+        movie.setReleaseDate(request.releaseDate());
+        movie.setPosterUrl(normalizeOptionalUrl(request.posterUrl()));
+        movie.setBackdropUrl(normalizeOptionalUrl(request.backdropUrl()));
+    }
+
+    private String normalizeOptionalUrl(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }
