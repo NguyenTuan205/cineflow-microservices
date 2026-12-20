@@ -43,6 +43,8 @@ const SAMPLE_MOVIES = [
     durationMinutes: 166,
     genre: 'Sci-Fi',
     releaseDate: '2024-03-01',
+    posterUrl: 'https://image.tmdb.org/t/p/w500/dune2.jpg',
+    backdropUrl: null,
     createdAt: '2026-04-01T10:00:00+07:00',
   },
   {
@@ -51,6 +53,8 @@ const SAMPLE_MOVIES = [
     durationMinutes: 106,
     genre: 'Drama',
     releaseDate: '2023-06-02',
+    posterUrl: null,
+    backdropUrl: null,
     createdAt: '2026-04-01T10:05:00+07:00',
   },
 ];
@@ -120,6 +124,11 @@ describe('MoviesPage (/movies)', () => {
     renderMoviesApp();
 
     expect(await screen.findByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Dune: Part Two poster' })).toHaveAttribute(
+      'src',
+      'https://image.tmdb.org/t/p/w500/dune2.jpg'
+    );
+    expect(screen.getByTestId('movie-poster-fallback')).toHaveTextContent('Past Lives');
     expect(screen.getByRole('heading', { name: 'Past Lives' })).toBeInTheDocument();
     expect(screen.getByText('166 min')).toBeInTheDocument();
     expect(screen.getAllByText('2024').length).toBeGreaterThanOrEqual(1);

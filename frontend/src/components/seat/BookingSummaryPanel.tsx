@@ -1,8 +1,9 @@
-import { Clock, Film, MapPin, Ticket, X } from 'lucide-react';
+import { Clock, MapPin, Ticket, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { MoviePoster } from '../ui/MoviePoster';
 import { formatDateLabel, formatTime, formatVnd } from '../../lib/format';
 import type { SeatCell } from '../../lib/seatMatrix';
 import type { MovieResponse, ShowtimeResponse } from '../../lib/types';
@@ -105,15 +106,13 @@ export function BookingSummaryPanel({
     <Card padding="lg" className="lg:sticky lg:top-20">
       {/* Movie & Showtime Header */}
       <div className="flex gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div
-          aria-hidden="true"
-          className="flex aspect-[2/3] w-20 shrink-0 flex-col items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-center"
-        >
-          <Film className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.75} />
-          <span className="line-clamp-3 text-[10px] font-semibold leading-tight text-[var(--text-secondary)]">
-            {showtime.movieTitle}
-          </span>
-        </div>
+        <MoviePoster
+          title={showtime.movieTitle}
+          posterUrl={movie?.posterUrl}
+          genre={movie?.genre}
+          size="sm"
+          className="w-20 shrink-0 rounded-xl border border-[var(--border-subtle)]"
+        />
 
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
           <div>

@@ -204,6 +204,8 @@ describe('AdminPage (/admin) — Shell & Movies CRUD', () => {
       genre: 'Sci-Fi',
       durationMinutes: 169,
       releaseDate: '2014-11-07',
+      posterUrl: null,
+      backdropUrl: null,
     });
 
     expect(screen.getAllByText('Interstellar').length).toBeGreaterThan(0);
@@ -397,5 +399,71 @@ describe('AdminPage (/admin) — Shell & Movies CRUD', () => {
 
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findAllByText('Dune: Part Two')).not.toHaveLength(0);
+  });
+
+  it('supports optional Poster URL & Backdrop URL inputs with live 2:3 poster preview', async () => {
+    const user = userEvent.setup();
+    let submittedPayload: Record<string, unknown> | null = null;
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ ...ADMIN_USER, createdAt: '2026-12-01T00:00:00Z' });
+      }
+      if (url.endsWith('/api/v1/movies') && method === 'GET') {
+        return jsonResponse(INITIAL_MOVIES);
+      }
+      if (url.endsWith('/api/v1/movies') && method === 'POST') {
+        submittedPayload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return jsonResponse(
+          {
+            id: 99,
+            ...submittedPayload,
+            createdAt: '2026-12-20T10:00:00+07:00',
+          },
+          201
+        );
+      }
+      return jsonResponse([]);
+    });
+
+    renderAdmin('/admin');
+    expect(await screen.findAllByText('Dune: Part Two')).not.toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: /new movie/i }));
+    const dialog = screen.getByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText(/title/i), 'Inception');
+    await user.type(within(dialog).getByLabelText(/genre/i), 'Sci-Fi');
+    await user.type(within(dialog).getByLabelText(/duration/i), '148');
+    await user.type(within(dialog).getByLabelText(/release date/i), '2010-07-16');
+    await user.type(
+      within(dialog).getByLabelText(/poster url/i),
+      'https://image.tmdb.org/t/p/w500/inception.jpg'
+    );
+    await user.type(
+      within(dialog).getByLabelText(/backdrop url/i),
+      'https://image.tmdb.org/t/p/w1280/inception-bg.jpg'
+    );
+
+    expect(within(dialog).getByText(/poster preview \(2:3\)/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('img', { name: 'Inception poster' })).toHaveAttribute(
+      'src',
+      'https://image.tmdb.org/t/p/w500/inception.jpg'
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: /create movie/i }));
+
+    await waitFor(() =>
+      expect(submittedPayload).toEqual({
+        title: 'Inception',
+        genre: 'Sci-Fi',
+        durationMinutes: 148,
+        releaseDate: '2010-07-16',
+        posterUrl: 'https://image.tmdb.org/t/p/w500/inception.jpg',
+        backdropUrl: 'https://image.tmdb.org/t/p/w1280/inception-bg.jpg',
+      })
+    );
   });
 });

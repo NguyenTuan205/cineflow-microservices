@@ -64,6 +64,8 @@ export interface MovieRequest {
   durationMinutes: number;
   genre: string;
   releaseDate: string;
+  posterUrl?: string | null;
+  backdropUrl?: string | null;
 }
 
 export interface MovieResponse {
@@ -72,6 +74,8 @@ export interface MovieResponse {
   durationMinutes: number;
   genre: string;
   releaseDate: string;
+  posterUrl?: string | null;
+  backdropUrl?: string | null;
   createdAt: string;
 }
 

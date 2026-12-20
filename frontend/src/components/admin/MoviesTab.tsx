@@ -7,6 +7,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
+import { MoviePoster } from '../ui/MoviePoster';
 import { Skeleton } from '../ui/Skeleton';
 import { useToast } from '../ui/Toast';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -16,6 +17,8 @@ interface MovieFormState {
   genre: string;
   durationMinutes: string;
   releaseDate: string;
+  posterUrl: string;
+  backdropUrl: string;
 }
 
 interface MovieFormErrors {
@@ -23,6 +26,8 @@ interface MovieFormErrors {
   genre?: string;
   durationMinutes?: string;
   releaseDate?: string;
+  posterUrl?: string;
+  backdropUrl?: string;
 }
 
 const EMPTY_FORM: MovieFormState = {
@@ -30,6 +35,8 @@ const EMPTY_FORM: MovieFormState = {
   genre: '',
   durationMinutes: '',
   releaseDate: '',
+  posterUrl: '',
+  backdropUrl: '',
 };
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,6 +65,14 @@ function validateMovieForm(form: MovieFormState): MovieFormErrors {
 
   if (!form.releaseDate.trim() || !ISO_DATE_PATTERN.test(form.releaseDate.trim())) {
     errors.releaseDate = 'Release date is required (YYYY-MM-DD).';
+  }
+
+  if (form.posterUrl.trim().length > 1000) {
+    errors.posterUrl = 'Poster URL must be at most 1000 characters.';
+  }
+
+  if (form.backdropUrl.trim().length > 1000) {
+    errors.backdropUrl = 'Backdrop URL must be at most 1000 characters.';
   }
 
   return errors;
@@ -159,6 +174,8 @@ export function MoviesTab() {
       genre: movie.genre,
       durationMinutes: String(movie.durationMinutes),
       releaseDate: movie.releaseDate,
+      posterUrl: movie.posterUrl ?? '',
+      backdropUrl: movie.backdropUrl ?? '',
     });
     setFieldErrors({});
     setFormError(null);
@@ -188,6 +205,8 @@ export function MoviesTab() {
       genre: form.genre.trim(),
       durationMinutes: Number(form.durationMinutes),
       releaseDate: form.releaseDate.trim(),
+      posterUrl: form.posterUrl.trim() || null,
+      backdropUrl: form.backdropUrl.trim() || null,
     };
 
     setSubmitting(true);
@@ -550,6 +569,52 @@ export function MoviesTab() {
               error={fieldErrors.releaseDate}
               required
             />
+          </div>
+
+          <div className="space-y-4">
+            <Input
+              label="Poster URL (optional)"
+              type="url"
+              placeholder="https://image.tmdb.org/t/p/w500/..."
+              value={form.posterUrl}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, posterUrl: event.target.value }))
+              }
+              error={fieldErrors.posterUrl}
+              maxLength={1000}
+            />
+
+            <Input
+              label="Backdrop URL (optional)"
+              type="url"
+              placeholder="https://image.tmdb.org/t/p/w1280/..."
+              value={form.backdropUrl}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, backdropUrl: event.target.value }))
+              }
+              error={fieldErrors.backdropUrl}
+              maxLength={1000}
+            />
+
+            {form.posterUrl.trim().length > 0 && (
+              <div className="flex items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                <MoviePoster
+                  title={form.title.trim() || 'Movie preview'}
+                  posterUrl={form.posterUrl}
+                  genre={form.genre.trim() || undefined}
+                  size="sm"
+                  className="w-16 shrink-0 rounded-lg border border-[var(--border-subtle)]"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[var(--text-primary)]">
+                    Poster preview (2:3)
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Falls back to an editorial poster motif if the image cannot load.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border-subtle)] pt-4">

@@ -132,6 +132,18 @@ describe('ShowtimeSeatPage (/showtimes/:showtimeId)', () => {
       if (url.includes('/api/v1/showtimes?movieId=1')) {
         return jsonResponse([SHOWTIME_10, SHOWTIME_11, SHOWTIME_NEXT_DAY]);
       }
+      if (url.endsWith('/api/v1/movies/1')) {
+        return jsonResponse({
+          id: 1,
+          title: 'Dune: Part Two',
+          durationMinutes: 166,
+          genre: 'Sci-Fi',
+          releaseDate: '2024-03-01',
+          posterUrl: 'https://image.tmdb.org/t/p/w500/dune2.jpg',
+          backdropUrl: null,
+          createdAt: '2026-04-01T10:00:00+07:00',
+        });
+      }
       if (url.endsWith('/api/v1/bookings') && init?.method === 'POST') {
         return jsonResponse(
           {
@@ -156,6 +168,10 @@ describe('ShowtimeSeatPage (/showtimes/:showtimeId)', () => {
     renderShowtimeApp('/showtimes/10');
 
     expect(await screen.findByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Dune: Part Two poster' })).toHaveAttribute(
+      'src',
+      'https://image.tmdb.org/t/p/w500/dune2.jpg'
+    );
 
     // Select 9 seats -> 9th should be rejected (max 8 seats)
     for (let i = 1; i <= 9; i++) {

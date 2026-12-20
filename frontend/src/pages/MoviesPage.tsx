@@ -5,6 +5,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
+import { MoviePoster } from '../components/ui/MoviePoster';
 import { Skeleton } from '../components/ui/Skeleton';
 import { ApiClientError, api } from '../lib/api';
 import {
@@ -473,27 +474,14 @@ export function MoviesPage() {
                     : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                 }`}
               >
-                <div
-                  aria-hidden="true"
-                  className="flex aspect-[2/3] w-full flex-col justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5"
-                >
-                  <div className="flex items-center justify-end">
-                    <Film
-                      className="h-5 w-5 text-[var(--text-muted)] transition-colors group-hover:text-[var(--accent-primary)]"
-                      strokeWidth={1.75}
-                    />
-                  </div>
-                  <div>
-                    <p className="line-clamp-3 text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                      {movie.title}
-                    </p>
-                    {releaseYear && (
-                      <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">
-                        {releaseYear}
-                      </p>
-                    )}
-                  </div>
-                </div>
+                <MoviePoster
+                  title={movie.title}
+                  posterUrl={movie.posterUrl}
+                  genre={movie.genre}
+                  releaseYear={releaseYear}
+                  size="lg"
+                  className="border-b border-[var(--border-subtle)]"
+                />
 
                 <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                   <div>

@@ -67,8 +67,8 @@ describe('AppShell, Navbar, and Routing', () => {
     resetApiHandlers();
   });
 
-  it('defaults to dark mode, renders LandingPage at /, and shows guest Navbar controls', async () => {
-    fetchMock.mockResolvedValueOnce(
+  it('defaults to dark mode, renders LandingPage at /, shows guest Navbar controls, and omits Zipkin from Footer', async () => {
+    fetchMock.mockImplementation(async () =>
       new Response(JSON.stringify([]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -86,7 +86,12 @@ describe('AppShell, Navbar, and Routing', () => {
     expect(within(header).getByRole('link', { name: 'Register' })).toBeInTheDocument();
     expect(within(header).queryByRole('link', { name: 'My Bookings' })).not.toBeInTheDocument();
     expect(within(header).queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByText('CineFlow')).toBeInTheDocument();
+    expect(within(footer).queryByRole('link', { name: /zipkin/i })).not.toBeInTheDocument();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
   });
 
   it('shows customer links and supports Sign Out for CUSTOMER User', async () => {
