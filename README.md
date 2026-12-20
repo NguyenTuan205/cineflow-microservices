@@ -117,15 +117,6 @@ powershell -ExecutionPolicy Bypass -File infra/seed-demo.ps1
   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d frontend
   ```
 
-### Inspecting End-to-End Saga Traces in Zipkin
-
-All six services run Micrometer Tracing (Brave) with W3C `traceparent` propagation across HTTP, OpenFeign, Spring Kafka, and PostgreSQL Transactional Outbox relays (`booking_db.outbox_events` and `payment_db.outbox_events`):
-
-1. Run a Booking + Payment walkthrough against `API Gateway`, then open **`http://localhost:9411`**.
-2. Click **Run Query** (or filter by `serviceName=api-gateway` or `serviceName=payment-service`).
-3. Open a Payment trace to inspect a single `traceId` spanning `api-gateway -> payment-service -> payment.outbox.relay -> kafka -> booking-service -> booking.outbox.relay -> showtime-service / notification-service`.
-4. Console logs across all six containers print `[serviceName,traceId,spanId]` so you can grep any `traceId` across Docker logs.
-
 ### Local IDE Development (Infrastructure Only)
 
 If you prefer running microservices from your IDE while keeping infrastructure in Docker:
