@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -17,6 +17,8 @@ import { Skeleton } from '../components/ui/Skeleton';
 import { ApiClientError, api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { MovieResponse } from '../lib/types';
+
+const CinemaHeroCanvas = lazy(() => import('../components/three/CinemaHeroCanvas'));
 
 const DEFAULT_ZIPKIN_URL = 'http://localhost:9411';
 const MARQUEE_MIN_ITEMS = 4;
@@ -181,7 +183,9 @@ export function LandingPage() {
 
         <div className="lg:col-span-6">
           <div className="aspect-[16/10] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-            <CinemaHeroFallback />
+            <Suspense fallback={<CinemaHeroFallback />}>
+              <CinemaHeroCanvas />
+            </Suspense>
           </div>
         </div>
       </section>

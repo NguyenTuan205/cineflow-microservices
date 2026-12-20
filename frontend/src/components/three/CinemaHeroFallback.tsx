@@ -1,6 +1,8 @@
-const ROWS = 5;
-const COLS = 10;
-const ACCENT_SEATS = new Set(['2-4', '2-5', '3-4', '3-5', '3-6']);
+import {
+  CINEMA_HERO_ACCENT_SEATS,
+  CINEMA_HERO_COLS,
+  CINEMA_HERO_ROWS,
+} from './cinemaSceneConfig';
 
 export function CinemaHeroFallback() {
   return (
@@ -35,16 +37,16 @@ export function CinemaHeroFallback() {
         </text>
 
         {/* Tiered 5x10 Seat Blocks */}
-        {Array.from({ length: ROWS }, (_, rowIdx) => {
+        {Array.from({ length: CINEMA_HERO_ROWS }, (_, rowIdx) => {
           const y = 92 + rowIdx * 28;
           const rowWidth = 264 + rowIdx * 16;
           const startX = (420 - rowWidth) / 2;
-          const gap = rowWidth / COLS;
+          const gap = rowWidth / CINEMA_HERO_COLS;
           const seatW = Math.max(16, gap - 8);
 
-          return Array.from({ length: COLS }, (_, colIdx) => {
+          return Array.from({ length: CINEMA_HERO_COLS }, (_, colIdx) => {
             const key = `${rowIdx}-${colIdx}`;
-            const isAccent = ACCENT_SEATS.has(key);
+            const isAccent = CINEMA_HERO_ACCENT_SEATS.has(key);
             const x = startX + colIdx * gap + (gap - seatW) / 2;
             return (
               <rect
