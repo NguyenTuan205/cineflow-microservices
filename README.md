@@ -51,8 +51,11 @@ cineflow-microservices/
 ├── payment-service/       # Mock Payment handling, Idempotency-Key
 ├── notification-service/  # Stateless Kafka consumer for ticket notices
 ├── common-events/         # Shared Java record event contracts & topic names
+├── frontend/              # React 19 + TypeScript + Vite SPA (Dark/Light, Three.js hero, Admin Console)
 ├── e2e-tests/             # Cross-service Testcontainers E2E suite (Postgres, Redis, Kafka)
-├── infra/postgres/        # Multi-database init script (4 separate DBs)
+├── infra/
+│   ├── postgres/          # Multi-database init script (4 separate DBs)
+│   └── seed-demo.ps1      # Idempotent PowerShell demo catalog seeder (20 movies, 3 theaters, 180 showtimes)
 ├── docker-compose.yml     # Full-stack & infrastructure-only Compose setup
 └── PROJECT_DESIGN.md      # System architecture, ERD, and flow diagrams
 ```
@@ -73,7 +76,7 @@ Key variables in `.env`:
 - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (required by PostgreSQL container)
 - `JWT_SECRET`, `JWT_EXPIRATION_SECONDS`
 - `ADMIN_SEED_ENABLED`, `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, `ADMIN_SEED_FULL_NAME`
-- `GATEWAY_PORT` (default `8086`), `RATE_LIMIT_<AUTH|SHOWTIME|BOOKING|PAYMENT>_<REPLENISH_RATE|BURST_CAPACITY>`, `RATE_LIMIT_REDIS_TIMEOUT` (API Gateway Redis token-bucket rate limiter)
+- `GATEWAY_PORT` (default `8086`), `FRONTEND_PORT` (default `3000`), `RATE_LIMIT_<AUTH|SHOWTIME|BOOKING|PAYMENT>_<REPLENISH_RATE|BURST_CAPACITY>`, `RATE_LIMIT_REDIS_TIMEOUT` (API Gateway Redis token-bucket rate limiter)
 - `TRACING_SAMPLING_PROBABILITY` (default `1.0` for local/demo Zipkin tracing)
 
 ### 2. Start the Full Stack
@@ -82,13 +85,30 @@ Key variables in `.env`:
 docker compose up -d --build --wait
 ```
 
-This builds multi-stage Docker images for all 6 microservices and starts the full 10-container stack (`postgres`, `redis`, `kafka`, `zipkin`, `auth-service`, `showtime-service`, `booking-service`, `payment-service`, `notification-service`, and `api-gateway`).
+This builds multi-stage Docker images for all 6 microservices plus the Nginx frontend and starts the full 11-container stack (`postgres`, `redis`, `kafka`, `zipkin`, `auth-service`, `showtime-service`, `booking-service`, `payment-service`, `notification-service`, `api-gateway`, and `frontend`).
 
+- **Frontend UI:** `http://localhost:3000` (configurable via `FRONTEND_PORT`)
 - **API Gateway:** `http://localhost:8086` (configurable via `GATEWAY_PORT`, e.g., `GATEWAY_PORT=18080`)
 - **PostgreSQL (host port):** `localhost:5434` (`auth_db`, `showtime_db`, `booking_db`, `payment_db`)
 - **Redis:** `localhost:6379`
 - **Kafka (host listener):** `localhost:9092` (containers communicate internally via `kafka:29092`)
 - **Zipkin UI:** `http://localhost:9411`
+
+### Seed Demo Catalog & Local Frontend Development
+
+Populate sample Movies, Theaters, Screen Rooms, and Showtimes (idempotent):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File infra/seed-demo.ps1
+```
+
+To run the frontend locally with Vite HMR against `API Gateway` (`http://localhost:8086`):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
 ### Inspecting End-to-End Saga Traces in Zipkin
 
