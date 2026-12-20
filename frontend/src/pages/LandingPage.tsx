@@ -28,6 +28,7 @@ const CinemaHeroCanvas = lazy(() => import('../components/three/CinemaHeroCanvas
 const MARQUEE_MIN_ITEMS = 4;
 const MAX_SPOTLIGHT_MOVIES = 4;
 const MAX_UPCOMING_SHOWTIMES = 6;
+const SPOTLIGHT_AUTO_SLIDE_MS = 5500;
 
 function getReleaseYear(releaseDate: string): string | null {
   const match = /^(\d{4})/.exec(releaseDate.trim());
@@ -82,18 +83,33 @@ function NowShowingCard({
 
 function FeaturedSpotlight({ movies }: { movies: MovieResponse[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [failedBackdropUrl, setFailedBackdropUrl] = useState<string | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  const [failedBackdropUrls, setFailedBackdropUrls] = useState<Record<string, true>>({});
 
   const safeIndex = movies.length > 0 ? activeIndex % movies.length : 0;
-  const activeMovie = movies[safeIndex];
-  if (!activeMovie) {
+  const hasMultiple = movies.length > 1;
+
+  useEffect(() => {
+    if (!hasMultiple || isPaused) {
+      return;
+    }
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      return;
+    }
+
+    const timerId = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % movies.length);
+    }, SPOTLIGHT_AUTO_SLIDE_MS);
+
+    return () => window.clearInterval(timerId);
+  }, [hasMultiple, isPaused, movies.length]);
+
+  if (movies.length === 0) {
     return null;
   }
-
-  const backdropUrl = activeMovie.backdropUrl?.trim() || '';
-  const showBackdrop = backdropUrl.length > 0 && failedBackdropUrl !== backdropUrl;
-  const releaseYear = getReleaseYear(activeMovie.releaseDate);
-  const hasMultiple = movies.length > 1;
 
   const handlePrevious = () => {
     setActiveIndex((prev) => (prev - 1 + movies.length) % movies.length);
@@ -105,144 +121,174 @@ function FeaturedSpotlight({ movies }: { movies: MovieResponse[] }) {
 
   return (
     <section aria-labelledby="featured-spotlight-heading" className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2
-            id="featured-spotlight-heading"
-            className="text-xl font-semibold tracking-tight text-[var(--text-primary)]"
-          >
-            Featured Spotlight
-          </h2>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Highlighted films playing on the big screen right now.
-          </p>
+      <div>
+        <h2
+          id="featured-spotlight-heading"
+          className="text-xl font-semibold tracking-tight text-[var(--text-primary)]"
+        >
+          Featured Spotlight
+        </h2>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          Highlighted films playing on the big screen right now.
+        </p>
+      </div>
+
+      <div
+        data-testid="featured-spotlight"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onFocusCapture={() => setIsPaused(true)}
+        onBlurCapture={() => setIsPaused(false)}
+        className="relative overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#0B0F17]"
+      >
+        <div
+          data-testid="featured-spotlight-track"
+          className="flex transition-transform duration-700 ease-in-out motion-reduce:transition-none"
+          style={{ transform: `translateX(-${safeIndex * 100}%)` }}
+        >
+          {movies.map((movie, index) => {
+            const backdropUrl = movie.backdropUrl?.trim() || '';
+            const showBackdrop = backdropUrl.length > 0 && !failedBackdropUrls[backdropUrl];
+            const releaseYear = getReleaseYear(movie.releaseDate);
+            const isCurrent = index === safeIndex;
+
+            return (
+              <div
+                key={movie.id}
+                aria-hidden={!isCurrent}
+                className="relative min-h-[340px] w-full shrink-0 sm:aspect-[16/9] sm:min-h-0 lg:aspect-[21/9]"
+              >
+                {showBackdrop && (
+                  <img
+                    src={backdropUrl}
+                    alt={`${movie.title} backdrop`}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() =>
+                      setFailedBackdropUrls((prev) => ({ ...prev, [backdropUrl]: true }))
+                    }
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                )}
+
+                {/* Dark editorial scrim for guaranteed text legibility in Dark and Light modes */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, rgba(11, 15, 23, 0.94) 0%, rgba(11, 15, 23, 0.78) 52%, rgba(11, 15, 23, 0.30) 100%)',
+                  }}
+                />
+
+                <div className="relative z-10 flex h-full flex-col justify-center p-6 pb-20 sm:p-8 sm:pb-20 lg:p-10 lg:pb-20">
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
+                    <div className="hidden w-28 shrink-0 sm:block lg:w-32">
+                      <MoviePoster
+                        title={movie.title}
+                        posterUrl={movie.posterUrl}
+                        genre={movie.genre}
+                        releaseYear={releaseYear}
+                        size="sm"
+                        decorative={!isCurrent}
+                        className="rounded-lg border border-white/15"
+                      />
+                    </div>
+
+                    <div className="max-w-xl space-y-3">
+                      <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white">
+                        <Sparkles
+                          className="h-3.5 w-3.5 text-[var(--accent-hover)]"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <span>Featured Film</span>
+                      </div>
+
+                      <h3 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                        {movie.title}
+                      </h3>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+                        <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 font-medium text-white">
+                          {movie.genre}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                          <Clock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          {movie.durationMinutes} min
+                        </span>
+                        {releaseYear && (
+                          <span className="font-mono tabular-nums">{releaseYear}</span>
+                        )}
+                      </div>
+
+                      <div className="pt-2">
+                        <Link
+                          to={`/movies?movieId=${movie.id}`}
+                          tabIndex={isCurrent ? undefined : -1}
+                          className={buttonClasses({ variant: 'primary', size: 'md' })}
+                        >
+                          <span>See Showtimes</span>
+                          <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         {hasMultiple && (
-          <div className="flex items-center gap-2">
+          <div
+            className="absolute bottom-5 left-6 z-20 flex items-center gap-2 sm:left-8 lg:left-10"
+            role="group"
+            aria-label="Featured movies navigation"
+          >
             <button
               type="button"
               aria-label="Previous featured movie"
               onClick={handlePrevious}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-9 sm:min-w-9"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition-colors hover:bg-black/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-8 sm:min-w-8"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
+
+            <div className="flex items-center gap-1">
+              {movies.map((movie, index) => {
+                const isCurrent = index === safeIndex;
+                return (
+                  <button
+                    key={movie.id}
+                    type="button"
+                    aria-label={`Show featured movie ${index + 1}: ${movie.title}`}
+                    aria-current={isCurrent ? 'true' : undefined}
+                    onClick={() => setActiveIndex(index)}
+                    className="inline-flex min-h-11 items-center justify-center px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-8"
+                  >
+                    <span
+                      className={`block h-2 rounded-full transition-all ${
+                        isCurrent
+                          ? 'w-7 bg-[var(--accent-primary)]'
+                          : 'w-2 bg-white/40 hover:bg-white/70'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
               aria-label="Next featured movie"
               onClick={handleNext}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-9 sm:min-w-9"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition-colors hover:bg-black/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-8 sm:min-w-8"
             >
               <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
         )}
-      </div>
-
-      <div
-        data-testid="featured-spotlight"
-        className="relative overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#0B0F17]"
-      >
-        <div className="relative min-h-[320px] w-full sm:aspect-[16/9] sm:min-h-0 lg:aspect-[21/9]">
-          {showBackdrop && (
-            <img
-              src={backdropUrl}
-              alt={`${activeMovie.title} backdrop`}
-              loading="lazy"
-              decoding="async"
-              onError={() => setFailedBackdropUrl(backdropUrl)}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-          )}
-
-          {/* Dark editorial scrim for guaranteed text legibility in Dark and Light modes */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(11, 15, 23, 0.94) 0%, rgba(11, 15, 23, 0.78) 52%, rgba(11, 15, 23, 0.30) 100%)',
-            }}
-          />
-
-          <div className="relative z-10 flex h-full flex-col justify-between gap-6 p-6 sm:p-8 lg:p-10">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
-              <div className="hidden w-28 shrink-0 sm:block lg:w-32">
-                <MoviePoster
-                  title={activeMovie.title}
-                  posterUrl={activeMovie.posterUrl}
-                  genre={activeMovie.genre}
-                  releaseYear={releaseYear}
-                  size="sm"
-                  className="rounded-lg border border-white/15"
-                />
-              </div>
-
-              <div className="max-w-xl space-y-3">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-hover)]" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Featured Film</span>
-                </div>
-
-                <h3 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                  {activeMovie.title}
-                </h3>
-
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
-                  <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 font-medium text-white">
-                    {activeMovie.genre}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                    <Clock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    {activeMovie.durationMinutes} min
-                  </span>
-                  {releaseYear && <span className="font-mono tabular-nums">{releaseYear}</span>}
-                </div>
-
-                <div className="pt-2">
-                  <Link
-                    to={`/movies?movieId=${activeMovie.id}`}
-                    className={buttonClasses({ variant: 'primary', size: 'md' })}
-                  >
-                    <span>See Showtimes</span>
-                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
-            </div>
-
-            {hasMultiple && (
-              <div
-                className="flex items-center gap-2"
-                role="group"
-                aria-label="Featured movies navigation"
-              >
-                {movies.map((movie, index) => {
-                  const isCurrent = index === safeIndex;
-                  return (
-                    <button
-                      key={movie.id}
-                      type="button"
-                      aria-label={`Show featured movie ${index + 1}: ${movie.title}`}
-                      aria-current={isCurrent ? 'true' : undefined}
-                      onClick={() => setActiveIndex(index)}
-                      className="inline-flex min-h-11 items-center justify-center px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] sm:min-h-8"
-                    >
-                      <span
-                        className={`block h-2 rounded-full transition-all ${
-                          isCurrent
-                            ? 'w-7 bg-[var(--accent-primary)]'
-                            : 'w-2 bg-white/40 hover:bg-white/70'
-                        }`}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
       </div>
     </section>
   );

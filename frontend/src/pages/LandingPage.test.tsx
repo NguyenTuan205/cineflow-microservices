@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,8 +204,10 @@ describe('LandingPage (/)', () => {
     expect(screen.queryByText(/zipkin/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/redisson/i)).not.toBeInTheDocument();
 
-    // 2. Featured Spotlight + Next/Prev switching
+    // 2. Featured Spotlight + inline < o o o > controls + horizontal slide track
     const spotlight = await screen.findByTestId('featured-spotlight');
+    const spotlightTrack = screen.getByTestId('featured-spotlight-track');
+    expect(spotlightTrack).toHaveStyle({ transform: 'translateX(-0%)' });
     expect(within(spotlight).getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument();
     expect(within(spotlight).getByRole('link', { name: /see showtimes/i })).toHaveAttribute(
       'href',
@@ -216,15 +218,20 @@ describe('LandingPage (/)', () => {
       'https://image.tmdb.org/t/p/w1280/dune2-bg.jpg'
     );
 
-    await user.click(screen.getByRole('button', { name: 'Next featured movie' }));
-    expect(within(spotlight).getByRole('heading', { name: 'Past Lives' })).toBeInTheDocument();
-    expect(within(spotlight).getByRole('link', { name: /see showtimes/i })).toHaveAttribute(
-      'href',
-      '/movies?movieId=2'
-    );
+    const spotlightNav = within(spotlight).getByRole('group', {
+      name: 'Featured movies navigation',
+    });
+    await user.click(within(spotlightNav).getByRole('button', { name: 'Next featured movie' }));
+    expect(spotlightTrack).toHaveStyle({ transform: 'translateX(-100%)' });
+    expect(
+      within(spotlightNav).getByRole('button', { name: /show featured movie 2: past lives/i })
+    ).toHaveAttribute('aria-current', 'true');
 
-    await user.click(screen.getByRole('button', { name: 'Previous featured movie' }));
-    expect(within(spotlight).getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument();
+    await user.click(within(spotlightNav).getByRole('button', { name: 'Previous featured movie' }));
+    expect(spotlightTrack).toHaveStyle({ transform: 'translateX(-0%)' });
+    expect(
+      within(spotlightNav).getByRole('button', { name: /show featured movie 1: dune: part two/i })
+    ).toHaveAttribute('aria-current', 'true');
 
     // 3. Now Showing animated marquee (>=4 movies) with real posters & deep-links
     const marquee = screen.getByTestId('now-showing-marquee');
@@ -335,5 +342,32 @@ describe('LandingPage (/)', () => {
 
     resolveMovies(jsonResponse([]));
     expect(await screen.findByText(/no movies scheduled yet/i)).toBeInTheDocument();
+  });
+
+  it('auto-advances Featured Spotlight horizontally and pauses while hovered', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockLandingApis();
+
+      renderLanding();
+
+      const spotlight = await screen.findByTestId('featured-spotlight');
+      const track = screen.getByTestId('featured-spotlight-track');
+      expect(track).toHaveStyle({ transform: 'translateX(-0%)' });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5600);
+      });
+      expect(track).toHaveStyle({ transform: 'translateX(-100%)' });
+
+      // Hover pauses auto-slide
+      fireEvent.mouseEnter(spotlight);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(track).toHaveStyle({ transform: 'translateX(-100%)' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

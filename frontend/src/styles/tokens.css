@@ -132,7 +132,7 @@
 .marquee-track {
   display: flex;
   width: max-content;
-  animation: cineflow-marquee 65s linear infinite;
+  animation: cineflow-marquee 105s linear infinite;
 }
 
 .marquee-viewport:hover .marquee-track,
