@@ -34,7 +34,7 @@
   /* Navbar backdrop & floating overlays */
   --bg-navbar: rgba(11, 15, 23, 0.92);
   --bg-backdrop: rgba(0, 0, 0, 0.65);
-  --shadow-overlay: none;
+  --shadow-overlay: 0 0 #0000;
 
   /* Showtime Seat States */
   --seat-available-bg: #162032;
