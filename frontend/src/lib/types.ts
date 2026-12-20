@@ -75,6 +75,29 @@ export interface MovieResponse {
   createdAt: string;
 }
 
+export interface TheaterRequest {
+  name: string;
+  address: string;
+}
+
+export interface TheaterResponse {
+  id: number;
+  name: string;
+  address: string;
+  createdAt: string;
+}
+
+export interface ScreenRoomRequest {
+  name: string;
+}
+
+export interface ScreenRoomResponse {
+  id: number;
+  theaterId: number;
+  name: string;
+  totalSeats: number;
+}
+
 export interface ShowtimeResponse {
   id: number;
   movieId: number;

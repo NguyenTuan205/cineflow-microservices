@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent } from 'react';
 import { Building2, CalendarClock, Film } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { MoviesTab } from '../components/admin/MoviesTab';
+import { TheatersTab } from '../components/admin/TheatersTab';
 import { Card } from '../components/ui/Card';
 
 export type AdminTab = 'movies' | 'theaters' | 'showtimes';
@@ -99,11 +100,7 @@ export function AdminPage() {
       >
         {activeTab === 'movies' && <MoviesTab />}
 
-        {activeTab === 'theaters' && (
-          <Card padding="lg" className="text-sm text-[var(--text-secondary)]">
-            Theaters &amp; Screen Rooms management will be added in Ticket 03.
-          </Card>
-        )}
+        {activeTab === 'theaters' && <TheatersTab />}
 
         {activeTab === 'showtimes' && (
           <Card padding="lg" className="text-sm text-[var(--text-secondary)]">
